@@ -3,19 +3,23 @@
 {% block title %}{{ "Crear cuenta" if registering else "Entrar" }}{% endblock %}
 {% block page %}tinted{% endblock %}
 {% block content %}
+{% set carry = "?" ~ {"url": url} | urlencode if url else "" %}
 <section class="gate">
   <p class="disc still" aria-hidden="true"><span>%</span></p>
   <div class="gate-form">
   <h1>{{ "Crear cuenta" if registering else "Entrar" }}</h1>
+  {% if url %}<p class="carry">Después de entrar vigilamos este enlace: <b>{{ url }}</b></p>{% endif %}
   {% if settings.demo_mode %}
   <form action="/entrar" method="post" class="demo">
+    <input type="hidden" name="url" value="{{ url }}">
     <input type="hidden" name="email" value="demo@example.com">
     <input type="hidden" name="password" value="demo1234">
     <button>Entrar con la cuenta de prueba</button>
     <p class="fine">Sin registro y con productos reales. Tus cambios se deshacen cada día.</p>
   </form>
   {% endif %}
-  <form method="post" class="stack">
+  <form action="/{{ mode }}" method="post" class="stack">
+    <input type="hidden" name="url" value="{{ url }}">
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <label>Correo
       <input type="email" name="email" value="{{ email }}" autocomplete="email" required>
@@ -27,8 +31,8 @@
     <button class="{{ 'quiet' if settings.demo_mode and not registering }}">{{ "Crear cuenta" if registering else "Entrar" }}</button>
   </form>
   <p class="fine">
-    {% if registering %}¿Ya tienes cuenta? <a href="/entrar">Entra</a>
-    {% else %}¿No tienes cuenta? <a href="/registro">Créala</a>{% endif %}
+    {% if registering %}¿Ya tienes cuenta? <a href="/entrar{{ carry }}">Entra</a>
+    {% else %}¿No tienes cuenta? <a href="/registro{{ carry }}">Créala</a>{% endif %}
   </p>
   </div>
 </section>

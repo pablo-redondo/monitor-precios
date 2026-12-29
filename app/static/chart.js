@@ -35,14 +35,7 @@ class PriceChart {
   constructor(box, data) {
     this.box = box;
     this.stage = box.closest(".stage");
-    this.all = data.points;
-    this.name = data.name;
-    this.target = Number(box.dataset.target);
     this.form = this.stage.querySelector(".target-form");
-    this.money = new Intl.NumberFormat("es-ES", { style: "currency", currency: data.currency });
-    this.round = new Intl.NumberFormat("es-ES", {
-      style: "currency", currency: data.currency, maximumFractionDigits: 0,
-    });
     this.day = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
     this.svg = svg("svg", { role: "img" });
     this.handle = document.createElement("div");
@@ -56,8 +49,19 @@ class PriceChart {
     this.tip.className = "tip";
     this.tip.hidden = true;
     box.replaceChildren(this.svg, this.handle, this.ring, this.tip);
-    this.setRange(this.form ? 90 : 365);
+    this.show(data);
     this.listen();
+  }
+
+  show(data) {
+    this.all = data.points;
+    this.name = data.name;
+    this.target = Number(this.box.dataset.target);
+    this.money = new Intl.NumberFormat("es-ES", { style: "currency", currency: data.currency });
+    this.round = new Intl.NumberFormat("es-ES", {
+      style: "currency", currency: data.currency, maximumFractionDigits: 0,
+    });
+    this.setRange(this.form ? 90 : 365);
   }
 
   setRange(days) {
@@ -88,7 +92,7 @@ class PriceChart {
     this.handle.textContent = this.money.format(this.max / 100);
     this.right = width - this.handle.offsetWidth - 8;
     this.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-    this.svg.setAttribute("aria-label", `Precio de ${this.name} en los últimos ${this.days} días`);
+    this.svg.setAttribute("aria-label", `Precio de ${this.name} ${this.days === 1 ? "hoy" : `en los últimos ${this.days} días`}`);
 
     // Con menos de un día de datos, el último punto sigue quedando a la derecha.
     const span = Math.max(this.points.at(-1)[0] - this.points[0][0], DAY);
@@ -300,13 +304,22 @@ class PriceChart {
   }
 }
 
-for (const box of document.querySelectorAll(".chart")) {
+const charts = new WeakMap();
+
+// Pinta en la caja el producto que indica `data-url`, y sirve también para cambiarlo.
+export async function openChart(box) {
+  const { url } = box.dataset;
   try {
-    const response = await fetch(box.dataset.url);
+    const response = await fetch(url);
     if (!response.ok) throw new Error(`Error ${response.status}`);
-    new PriceChart(box, await response.json());
+    const data = await response.json();
+    if (box.dataset.url !== url) return; // mientras llegaba se eligió otro
+    if (charts.has(box)) charts.get(box).show(data);
+    else charts.set(box, new PriceChart(box, data));
   } catch (error) {
     console.error(error);
-    box.textContent = "No se pudo cargar la gráfica.";
+    if (!charts.has(box)) box.textContent = "No se pudo cargar la gráfica.";
   }
 }
+
+for (const box of document.querySelectorAll(".chart")) openChart(box);

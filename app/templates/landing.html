@@ -11,17 +11,21 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="¿De verdad está rebajado? Monitor de precios">
   <meta name="twitter:card" content="summary_large_image">
-  <script type="module" src="/static/chart.js"></script>
-  <script type="module" src="/static/peel.js"></script>
+  <script type="module" src="/static/landing.js"></script>
   <noscript><style>.peel .disc, .next { display: none }</style></noscript>
 {% endblock %}
 {% block page %}landing{% endblock %}
+{% block sections %}
+      {% if wall %}<a class="section" href="#escaparate">Escaparate</a>
+      <a class="section" href="#precio">Tu precio</a>{% endif %}
+      <a class="section" href="#como">Cómo funciona</a>
+{% endblock %}
 {% block content %}
 <section class="hero">
   <h1>¿De verdad está rebajado?</h1>
-  {% for e in examples %}{% set i = e.insight %}{% set l = e.watch.listing %}{% set sale = i.sale %}
-  <article class="case"{% if not loop.first %} hidden{% endif %}>
-    <div class="case-photo">{{ photo(l, "high" if loop.first else "low") }}</div>
+  {% for e in wall %}{% set i = e.insight %}{% set l = e.watch.listing %}{% set sale = i.sale %}
+  <article class="case thirds" data-id="{{ e.watch.id }}" data-store="{{ e.store }}"{% if e != chosen %} hidden{% endif %}>
+    <div class="case-photo">{{ photo(l, "high" if e == chosen else "") }}</div>
     <div class="case-price">
       <p class="case-name">{{ l.name }}<span>{{ e.store }}</span></p>
       {{ price(i.current, l.currency) }}
@@ -34,67 +38,80 @@
         {% elif sale.kind == "inflada" %}<b>No</b><p>En el mes anterior ya lo vimos a {{ sale.reference_cents | money(l.currency) }}.</p>
         {% elif sale.kind == "exagerada" %}<b>−{{ sale.real | percent }}</b><p>es lo que baja en realidad: en el mes anterior costó {{ sale.reference_cents | money(l.currency) }}.</p>
         {% else %}<b>¿?</b><p>Aún no se sabe. Cuando empezamos a vigilarlo ya estaba rebajado.</p>{% endif %}
+        <a href="#escaparate">Ver su historia</a>
       </div>
       <button type="button" class="disc front" aria-label="Despegar la pegatina de −{{ sale.claimed | percent }}"><span>−{{ sale.claimed | percent }}</span></button>
       <div class="flap" aria-hidden="true"><div class="disc back"></div></div>
     </div>
   </article>
   {% endfor %}
-  <div class="hero-foot">
-    <p class="lead">Pega el enlace de un producto. Esta web apunta su precio cada día y te dice si la rebaja es real o si ya costaba eso.</p>
+  <div class="hero-foot thirds">
+    <p class="lead">Apuntamos los precios cada día.{% if wall %} Despega la pegatina y verás si la rebaja es real.{% endif %}</p>
     <div class="cta">
       {% if settings.demo_mode %}
       <form action="/entrar" method="post"><input type="hidden" name="email" value="demo@example.com"><input type="hidden" name="password" value="demo1234"><button>Probar sin registro</button></form>
       {% endif %}
-      <a class="button quiet" href="/registro">Crear cuenta</a>
+      <a class="button quiet" href="#pega">Pegar un enlace</a>
     </div>
-    {% if examples | length > 1 %}<button type="button" class="link next">Probar con otro producto</button>{% endif %}
+    {% if wall | length > 1 %}<button type="button" class="link next">Probar con otro producto</button>{% endif %}
   </div>
 </section>
 
 {% if wall %}
-<section class="window" aria-labelledby="fade">
-  <div class="window-head">
+<section class="window" id="escaparate" aria-labelledby="fade">
+  <div class="thirds head">
     <h2 id="fade">Las rebajas también se decoloran</h2>
-    <p class="lead">Una pegatina que lleva meses en el escaparate pierde el rojo con el sol. Aquí también: cuanto más tiempo lleva una rebaja, más azul la verás.</p>
+    <p class="lead">En un escaparate, el sol se come el rojo de las pegatinas viejas. Aquí igual: cuanto más azul, más días lleva puesta la rebaja. Pulsa un producto para ver su gráfica.</p>
   </div>
   <div class="wall">
     {{ ruler() }}
     {% for card in wall %}{% set l = card.watch.listing %}
-    <article class="row">
+    <article class="row" data-id="{{ card.watch.id }}" data-target="{{ card.watch.target_cents }}"{% if card == chosen %} aria-current="true"{% endif %}>
       <div class="thumb">{{ photo(l) }}</div>
-      <div class="who"><h3>{{ l.name }}</h3><p>{{ card.store }}</p></div>
+      <div class="who"><h3><a href="/?producto={{ card.watch.id }}#precio">{{ l.name }}</a></h3><p>{{ card.store }}<span class="above">, el de la pegatina de arriba</span></p></div>
       {{ strip(card.tape, card.insight, l.currency) }}
       <div class="cost">{{ price(card.insight.current, l.currency) }}<s>{{ l.list_cents | money(l.currency) }}</s></div>
     </article>
     {% endfor %}
   </div>
 </section>
-{% endif %}
 
-{% if featured %}
-<section class="stage" aria-labelledby="try">
-  <div class="stage-head"><h2 id="try">¿A cuánto lo comprarías?</h2><p class="lead">Arrastra la etiqueta amarilla y mira si habrías conseguido ese precio.</p></div>
-  <p class="stage-name">{{ featured.watch.listing.name }}, en {{ featured.store }}</p>
-  <div class="chart" data-url="/portada/{{ featured.watch.id }}.json" data-target="{{ featured.watch.target_cents }}"></div>
+<section class="stage" id="precio" aria-labelledby="try">
+  <div class="stage-text">
+    <h2 id="try">¿Y a cuánto lo comprarías?</h2>
+    <p class="lead">Este es el precio de <b class="stage-name">{{ chosen.watch.listing.name }}</b> día a día. Arrastra la etiqueta amarilla al tuyo.</p>
+  </div>
+  <div class="chart" data-url="/portada/{{ chosen.watch.id }}.json" data-target="{{ chosen.watch.target_cents }}"></div>
   <p class="backtest" aria-live="polite"></p>
 </section>
 {% endif %}
 
-<section class="inside">
-  <div>
-    <h2>Lo que hay detrás del escaparate</h2>
-    <p class="lead">Python, FastAPI y PostgreSQL. Funciona con {{ stores | join(", ") }} y con muchas tiendas más.</p>
-    <a class="button" href="https://github.com/pablo-redondo/monitor-precios">Ver el código</a>
+<section class="how" id="como" aria-labelledby="how">
+  <div class="thirds head">
+    <h2 id="how">Qué pasa cuando pegas un enlace</h2>
+    <p class="lead">Lo mismo que con los productos de arriba: se vigila hasta que llega a tu precio.</p>
   </div>
-  <dl class="facts">
-    <div><dt>Un solo lector para casi todas las tiendas</dt><dd>Lee los datos que ya publican para Google, en vez de un programa distinto para cada una.</dd></div>
-    <div><dt>30 días para juzgar una rebaja</dt><dd>Es la referencia de la Directiva Ómnibus europea.</dd></div>
-    <div><dt>Entre 2 y 12 horas entre consultas</dt><dd>Lo que cambia mucho se mira más a menudo.</dd></div>
-    <div><dt>Varios workers sin repetirse</dt><dd>Se reparten los productos con SKIP LOCKED, sin Redis ni Celery.</dd></div>
-    <div><dt>Ningún aviso perdido</dt><dd>Se guarda junto con el precio y se reintenta hasta cinco veces.</dd></div>
-    <div><dt>Ningún bloqueo esquivado</dt><dd>Si una tienda no quiere robots, se respeta.</dd></div>
-  </dl>
+  <ol class="thirds steps">
+    <li><b>El primer día</b><h3>Lee el precio y el «antes»</h3><p>De los datos que la tienda ya publica para Google. Si una tienda no admite robots, no insiste.</p></li>
+    <li><b>Cada 2 a 12 horas</b><h3>Lo compara con los 30 días anteriores</h3><p>Es la referencia de la Directiva Ómnibus europea para saber si una rebaja lo es.</p></li>
+    <li><b>Cuando llega a tu precio</b><h3>Te avisa</h3><p>En la web o en Discord, y te dice si es buen momento o si suele bajar más.</p></li>
+  </ol>
+  <div class="thirds tech">
+    <h3>Por dentro es Python</h3>
+    <p>FastAPI y PostgreSQL. Varios procesos se reparten los productos sin repetirse, sin Redis ni Celery, y cada aviso se reintenta hasta cinco veces.</p>
+    <p><a href="https://github.com/pablo-redondo/monitor-precios">Ver el código</a></p>
+  </div>
 </section>
-<p class="fine disclaimer">Proyecto personal sin relación con las tiendas. Los nombres y las fotos son de sus dueños.</p>
+
+<section class="ask" id="pega" aria-labelledby="ask">
+  <form action="/registro" class="thirds">
+    <h2 id="ask">¿Y el tuyo?</h2>
+    <div class="ask-form">
+      <label for="url">Pega el enlace del producto que quieres comprar</label>
+      <div><input id="url" name="url" type="url" maxlength="1000" placeholder="https://www.ikea.com/es/es/p/…" required><button>Vigilarlo</button></div>
+      <p>Hace falta una cuenta, es gratis. Probado con {{ stores | join(", ") }}; suele funcionar con muchas más.</p>
+    </div>
+  </form>
+</section>
 {% endblock %}
+{% block sign %}<p class="sign" aria-hidden="true">Monitor de precios</p>{% endblock %}

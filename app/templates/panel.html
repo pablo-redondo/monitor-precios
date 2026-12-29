@@ -8,7 +8,7 @@
     <p class="lead">El mejor momento es para <a href="/productos/{{ best.watch.id }}">{{ best.watch.listing.name }}</a>: {{ best.insight.advice.text[0] | lower }}{{ best.insight.advice.text[1:] }}</p>
     {% elif total %}<p class="lead">Hoy no hay ninguna ganga clara. Te avisamos cuando la haya.</p>{% endif %}
   </div>
-  <details class="add"{% if error or not total %} open{% endif %}>
+  <details class="add"{% if error or url or not total %} open{% endif %}>
     <summary class="button">Añadir producto</summary>
     <form action="/productos" method="post" class="add-form">
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}

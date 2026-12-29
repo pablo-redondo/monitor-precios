@@ -32,6 +32,22 @@ def test_register_logout_and_login(client):
     assert "Tus productos" in right.text
 
 
+def test_pasted_link_survives_registration(client, store):
+    link = f"{OTHER_URL}?color=rojo&talla=m"
+    form = client.get("/registro", params={"url": link}).text
+    assert "color=rojo&amp;talla=m" in form and "/entrar?url=https%3A" in form.replace("%2F", "/")
+    failed = client.post("/registro", data={"email": "mal", "password": "x", "url": link})
+    assert failed.status_code == 422 and "color=rojo&amp;talla=m" in failed.text
+    data = {"email": "ana@example.com", "password": "secreta123", "url": link}
+    panel = client.post("/registro", data=data)
+    assert panel.url.path == "/panel" and panel.url.params["url"] == link
+    assert "color=rojo&amp;talla=m" in panel.text
+    client.post("/salir")
+    assert client.post("/entrar", data=data).url.params["url"] == link
+    # Abrir el panel con un enlace solo rellena el formulario: no consulta la tienda.
+    assert store.calls == 0
+
+
 def test_register_validations(client):
     assert register(client, "no-es-correo").status_code == 422
     short = client.post("/registro", data={"email": "a@example.com", "password": "corta"})

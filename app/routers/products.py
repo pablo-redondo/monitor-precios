@@ -34,7 +34,6 @@ class Card:
     watch: Watch
     insight: Insight
     tape: Tape
-    moves: int  # precios distintos que ha tenido
 
     @property
     def on_target(self) -> bool:
@@ -59,7 +58,7 @@ def make_cards(db: Session, watches: list[Watch]) -> list[Card]:
             checked_at=listing.last_checked_at,
         )
         tape = make_tape(points or [latest], now())
-        cards.append(Card(watch, insight, tape, len({p.cents for p in points})))
+        cards.append(Card(watch, insight, tape))
     return cards
 
 
@@ -106,7 +105,9 @@ def page_context(db: Session, user: User) -> dict[str, Any]:
 
 
 @router.get("/", response_model=None)
-def landing(request: Request, db: DB) -> HTMLResponse | RedirectResponse:
+def landing(
+    request: Request, db: DB, producto: int | None = None
+) -> HTMLResponse | RedirectResponse:
     if is_logged_in(request, db):
         return RedirectResponse("/panel", status_code=303)
     query = (
@@ -117,35 +118,18 @@ def landing(request: Request, db: DB) -> HTMLResponse | RedirectResponse:
         .order_by(Watch.id)
     )
     cards = make_cards(db, list(db.scalars(query)))
+    wall = pick_wall(cards)
     context = {
-        "examples": pick_examples(cards),
-        "wall": pick_wall(cards),
-        # En la gráfica grande, el producto cuyo precio más se ha movido.
-        "featured": max(cards, key=lambda c: (c.moves, c.insight.days), default=None),
+        "wall": wall,
+        # Toda la portada habla del mismo producto: la pegatina, su fila y su gráfica.
+        "chosen": next((c for c in wall if c.watch.id == producto), wall[0] if wall else None),
         "stores": KNOWN_STORES.values(),
     }
     return templates.TemplateResponse(request, "landing.html", context)
 
 
-def pick_examples(cards: list[Card], total: int = 3) -> list[Card]:
-    """Rebajas de ahora mismo, lo más variadas posible y con respuesta si la hay."""
-    on_sale = [(c, c.insight.sale) for c in cards if c.insight.sale]
-    known = [(c, sale) for c, sale in on_sale if sale.kind != "sin_datos"]
-    chosen: dict[tuple[str, str, int], Card] = {}
-    for card, sale in known:  # distintas en tienda y veredicto, o al menos en duración
-        if len(chosen) < total - 1:
-            chosen.setdefault((card.store, sale.kind, sale.days), card)
-    for group in (on_sale, known):
-        for card, _ in group:
-            stores = {c.store for c in chosen.values()}
-            new = card.store not in stores or group is known
-            if len(chosen) < total and new and card not in chosen.values():
-                chosen[card.store, "", card.watch.id] = card
-    return list(chosen.values())
-
-
 def pick_wall(cards: list[Card], total: int = 7) -> list[Card]:
-    """Rebajas para la línea de tiempo de la portada, de la más antigua a la más reciente."""
+    """Rebajas para la portada, de la más antigua a la más reciente."""
     on_sale = [(c.insight.sale.days, c) for c in cards if c.insight.sale]
     return [card for _, card in sorted(on_sale, key=lambda item: -item[0])[:total]]
 
@@ -233,8 +217,10 @@ def panel(
     q: Annotated[str, Query(max_length=100)] = "",
     ver: str = "todo",
     orden: str = "oportunidad",
+    url: Annotated[str, Query(max_length=1000)] = "",
 ) -> HTMLResponse:
-    return show_panel(request, db, user, q, ver, orden)
+    # `url` llega de quien pegó un enlace en la portada antes de tener cuenta.
+    return show_panel(request, db, user, q, ver, orden, url=url)
 
 
 @router.post("/productos", response_model=None)

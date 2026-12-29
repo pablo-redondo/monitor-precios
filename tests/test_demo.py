@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 
 import pytest
@@ -76,10 +77,27 @@ def test_landing_shows_real_sales(client, db, store, list_cents, days, text):
     store.since = now().date() - timedelta(days=days) if days else None
     seed.seed(db)
     page = client.get("/").text
-    assert text in page and page.count('class="case"') == len(demo_user(db).watches[:3])
-    assert "Las rebajas también se decoloran" in page
-    watch = demo_user(db).watches[0]
-    assert client.get(f"/portada/{watch.id}.json").json()["points"]
+    assert text in page and "Las rebajas también se decoloran" in page
+    # Cada producto del escaparate tiene su pegatina y su gráfica.
+    rows = re.findall(r'class="row" data-id="(\d+)"', page)
+    assert rows and rows == re.findall(r'class="case thirds" data-id="(\d+)"', page)
+    for watch_id in rows:
+        assert client.get(f"/portada/{watch_id}.json").json()["points"]
+
+
+def test_landing_follows_the_chosen_product(client, db, store):
+    store.list_cents = 6000
+    seed.seed(db)
+    chosen = demo_user(db).watches[2].id
+    page = client.get(f"/?producto={chosen}").text
+    assert f'data-url="/portada/{chosen}.json"' in page
+    assert re.findall(r'data-id="(\d+)"[^>]* aria-current="true"', page) == [str(chosen)]
+    visible = [
+        tag for tag in re.findall(r'<article class="case[^>]*>', page) if "hidden" not in tag
+    ]
+    assert len(visible) == 1 and f'data-id="{chosen}"' in visible[0]
+    # Un número que no está en el escaparate no rompe nada.
+    assert client.get("/?producto=999999").text.count('aria-current="true"') == 1
 
 
 def test_landing_chart_only_serves_demo_products(client, db):

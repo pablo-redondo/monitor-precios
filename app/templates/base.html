@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Monitor de precios{% endblock %}</title>
   <meta name="description" content="Guarda lo que cuesta un producto cada día y te dice si la rebaja es real o si antes subieron el precio.">
-  <meta name="theme-color" content="#dfe8f8">
+  <meta name="theme-color" content="#ff4152">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
   <link rel="icon" href="/static/favicon.ico" sizes="32x32">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
@@ -22,24 +22,37 @@
 </head>
 <body class="{% block page %}{% endblock %}">
   <a class="skip" href="#main">Saltar al contenido</a>
+  {% set path = request.url.path %}
   <header class="top">
-    <a class="logo" href="{{ '/panel' if user else '/' }}"><img src="/static/icon.svg" alt="" width="36" height="36">Monitor de precios</a>
+    <a class="logo" href="{{ '/panel' if user else '/' }}"><img src="/static/icon.svg" alt="" width="36" height="36"><span>Monitor de precios</span></a>
     <nav aria-label="Principal">
       {% if user %}
-      <a href="/panel">Productos</a>
-      <a href="/avisos">Avisos {% include "_badge.html" %}</a>
-      <a href="/ajustes">Ajustes</a>
+      <a href="/panel"{% if path.startswith("/p") %} aria-current="page"{% endif %}>Productos</a>
+      <a href="/avisos"{% if path == "/avisos" %} aria-current="page"{% endif %}>Avisos {% include "_badge.html" %}</a>
+      <a href="/ajustes"{% if path.startswith("/ajustes") %} aria-current="page"{% endif %}>Ajustes</a>
       <form action="/salir" method="post"><button class="link">Salir</button></form>
       {% else %}
+      {% block sections %}{% endblock %}
       <a href="/entrar">Entrar</a>
-      <a href="/registro">Crear cuenta</a>
+      <a class="button" href="/registro">Crear cuenta</a>
       {% endif %}
     </nav>
   </header>
   <main id="main">{% block content %}{% endblock %}</main>
   <footer class="foot">
-    <span>Hecho por <a href="https://pablo-redondo.dev">Pablo Redondo</a></span>
-    <span><a href="https://github.com/pablo-redondo/monitor-precios">Código</a> <a href="/docs">API</a></span>
+    <div class="thirds">
+      <div>
+        <p class="foot-title">Monitor de precios</p>
+        <p>Te dice si una rebaja es real o si ya costaba eso.</p>
+      </div>
+      <ul>
+        <li><a href="https://github.com/pablo-redondo/monitor-precios">Código en GitHub</a></li>
+        <li><a href="/docs">Documentación de la API</a></li>
+        <li><a href="https://pablo-redondo.dev">Portfolio de Pablo Redondo</a></li>
+      </ul>
+      <p>Proyecto personal de Pablo Redondo, sin relación con las tiendas. Los nombres y las fotos son de sus dueños.</p>
+    </div>
+    {% block sign %}{% endblock %}
   </footer>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="confirm" aria-labelledby="confirm-title" closedby="any">

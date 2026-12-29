@@ -1,12 +1,12 @@
 // Una pegatina que se despega como el papel. El pliegue es la mediatriz entre el punto
 // que se levanta (A) y el sitio adonde lo has llevado (P): lo que queda a un lado sigue
 // pegado y lo del otro se ve reflejado, por detrás.
-const calm = matchMedia("(prefers-reduced-motion: reduce)");
+export const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const REACH = 1.5; // cuánto avanza el pliegue por cada píxel que mueves el dedo
 const LIFT = { x: -0.224, y: -0.168 }; // la esquina ya viene un poco levantada, en radios
 const REST = Math.hypot(LIFT.x, LIFT.y) * REACH;
 
-class Sticker {
+export class Sticker {
   constructor(box) {
     this.box = box;
     this.front = box.querySelector(".front");
@@ -117,22 +117,9 @@ class Sticker {
     this.box.addEventListener("pointercancel", drop);
     // Sin arrastrar (un toque, o Intro con el teclado) se despega sola.
     this.box.addEventListener("click", () => {
+      if (this.gone) return;
       if (dragging) dragging = false;
       else this.peel();
     });
   }
 }
-
-const cases = [...document.querySelectorAll(".case")];
-const stickers = cases.map((item) => new Sticker(item.querySelector(".peel")));
-let shown = 0;
-document.querySelector(".next")?.addEventListener("click", () => {
-  const change = () => {
-    cases[shown].hidden = true;
-    shown = (shown + 1) % cases.length;
-    cases[shown].hidden = false;
-    stickers[shown].reset();
-  };
-  if (document.startViewTransition && !calm.matches) document.startViewTransition(change);
-  else change();
-});

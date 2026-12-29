@@ -8,7 +8,7 @@ Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
 **[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Probar sin registro». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
 
-![Portada: una pegatina roja de −10 % a medio despegar junto a una cama de IKEA de 184 €; debajo está la respuesta](docs/portada.png)
+![Portada, bajo un toldo rojo y blanco: una pegatina roja de −10 % a medio despegar junto a una cama de IKEA de 184 €; debajo está la respuesta](docs/portada.png)
 
 ![Panel: cada producto tiene una tira de tiempo con sus rebajas, rojas si son recientes y azules si llevan meses](docs/panel.png)
 
@@ -16,9 +16,18 @@ Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
 ## El diseño
 
-Las pegatinas de oferta que se quedan meses en un escaparate se decoloran con el sol. Aquí el color cuenta lo mismo: una rebaja recién puesta es roja y, cuantos más días lleva, más azul se pinta. En la portada la pegatina se despega de verdad, arrastrándola o con Intro, y debajo está la respuesta.
+Las pegatinas de oferta que se quedan meses en un escaparate se decoloran con el sol. Aquí el color cuenta lo mismo: una rebaja recién puesta es roja y, cuantos más días lleva, más azul se pinta. Hasta el toldo de la cabecera se destiñe según se baja por la portada.
 
-Está hecho con CSS y JavaScript sin librerías. Las transiciones entre páginas y los desplegables propios son mejoras: donde el navegador no los admite, todo funciona igual.
+La portada sigue a un solo producto de principio a fin:
+
+1. **La pegatina** se despega de verdad, arrastrándola o con Intro, y debajo está la respuesta.
+2. **El escaparate** ordena las rebajas por antigüedad y resalta ese mismo producto. Al pulsar otro, cambian a la vez la pegatina, su fila y la gráfica.
+3. **La gráfica** muestra su precio día a día y deja probar a cuánto lo comprarías.
+4. **El formulario final** acepta el enlace de cualquier producto. Si aún no hay sesión, el enlace se conserva durante el alta y aparece ya escrito en el panel.
+
+Todas las secciones usan las mismas tres columnas, y el amarillo se reserva para lo que es de quien la usa: su precio, sus avisos y su cuenta.
+
+Está hecho con CSS y JavaScript sin librerías. El toldo que se destiñe, las transiciones entre páginas y los desplegables propios son mejoras: donde el navegador no los admite, todo funciona igual. Sin JavaScript también se puede elegir producto y leer la respuesta, y con «reducir movimiento» activado no hay animaciones.
 
 ## Qué hace
 
@@ -125,6 +134,7 @@ erDiagram
 | `app/channels.py` | Correo y Discord |
 | `app/routers/` | Páginas, ajustes, autenticación y API |
 | `app/worker.py` | Ejecuta las comprobaciones y los envíos pendientes |
+| `app/static/landing.js` | Une la pegatina, el escaparate y la gráfica de la portada |
 | `app/static/chart.js` | Gráfica en SVG, sin librerías |
 | `app/static/peel.js` | La pegatina que se despega |
 
