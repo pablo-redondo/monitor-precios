@@ -154,6 +154,11 @@ def test_discord_webhook_must_be_from_discord(client, db):
     assert (user.discord_webhook, user.email_alerts) == (good, False)
 
 
+def test_every_answer_is_signed_for_the_edge_worker(client):
+    for path in ("/", "/static/icon.svg", "/no-existe", "/api/v1/products"):
+        assert client.get(path).headers["x-app"] == "monitor-precios"
+
+
 def test_static_files_are_revalidated(client):
     first = client.get("/static/style.css")
     assert first.headers["cache-control"] == "no-cache"
