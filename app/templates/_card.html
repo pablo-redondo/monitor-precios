@@ -1,0 +1,25 @@
+<article class="card">
+  <div class="card-info">
+    <h2><a href="/productos/{{ product.id }}">{{ product.name }}</a></h2>
+    <p class="muted">Objetivo: {{ product.target_cents | money(product.currency) }}
+      · Comprobado el {{ product.last_checked_at.strftime("%d/%m/%Y a las %H:%M") }} UTC</p>
+    {% if product.last_error %}<p class="error">{{ product.last_error }}</p>{% endif %}
+  </div>
+  <div class="card-price">
+    <strong>{{ product.current_cents | money(product.currency) }}</strong>
+    {% if product.on_target %}<span class="good">✓ A buen precio</span>
+    {% else %}<span class="muted">Falta que baje {{ (product.current_cents - product.target_cents) | money(product.currency) }}</span>{% endif %}
+  </div>
+  <div class="card-actions">
+    <form action="/productos/{{ product.id }}/comprobar" method="post"
+      hx-post="/productos/{{ product.id }}/comprobar" hx-target="closest article" hx-swap="outerHTML"
+      hx-disabled-elt="find button">
+      <button class="quiet">Comprobar ahora</button>
+    </form>
+    <form action="/productos/{{ product.id }}/eliminar" method="post"
+      hx-post="/productos/{{ product.id }}/eliminar" hx-target="closest article" hx-swap="outerHTML"
+      hx-confirm="¿Eliminar este producto y su histórico?">
+      <button class="quiet danger">Eliminar</button>
+    </form>
+  </div>
+</article>

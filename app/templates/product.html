@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}{{ product.name }}{% endblock %}
+{% block head %}<script type="module" src="/static/chart.js"></script>{% endblock %}
+{% block content %}
+<p><a href="/">← Tus productos</a></p>
+<h1>{{ product.name }}</h1>
+<p class="muted">
+  {% if product.url.startswith("https://demo.local/") %}Tienda inventada, con precios simulados
+  {% else %}<a href="{{ product.url }}" rel="noopener noreferrer" target="_blank">Ver en la tienda</a>{% endif %}
+</p>
+{% if product.last_error %}<p class="error">{{ product.last_error }}</p>{% endif %}
+<dl class="stats">
+  <div><dt>Ahora</dt><dd>{{ product.current_cents | money(product.currency) }}</dd></div>
+  <div><dt>Objetivo</dt><dd>{{ product.target_cents | money(product.currency) }}</dd></div>
+  <div><dt>Mínimo registrado</dt><dd>{{ (prices | map(attribute="cents") | min) | money(product.currency) }}</dd></div>
+</dl>
+<section class="panel">
+  <div class="panel-head">
+    <h2>Evolución del precio</h2>
+    <form action="/productos/{{ product.id }}/comprobar" method="post"><button class="quiet">Comprobar ahora</button></form>
+  </div>
+  <div id="chart" data-url="/api/productos/{{ product.id }}/historico"></div>
+  <details>
+    <summary>Ver los datos en una tabla</summary>
+    <p class="muted">Precio objetivo: {{ product.target_cents | money(product.currency) }}</p>
+    <table>
+      <thead><tr><th>Fecha (UTC)</th><th>Precio</th></tr></thead>
+      <tbody>
+        {% for point in prices | reverse %}
+        <tr><td>{{ point.checked_at.strftime("%d/%m/%Y %H:%M") }}</td><td>{{ point.cents | money(product.currency) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </details>
+</section>
+{% endblock %}

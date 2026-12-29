@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% set registering = mode == "registro" %}
+{% block title %}{{ "Crear cuenta" if registering else "Entrar" }}{% endblock %}
+{% block content %}
+<section class="panel narrow">
+  <h1>{{ "Crear cuenta" if registering else "Entrar" }}</h1>
+  <form method="post" class="stack">
+    {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    <label>Correo
+      <input type="email" name="email" value="{{ email }}" autocomplete="email" required>
+    </label>
+    <label>Contraseña
+      <input type="password" name="password" required
+        {% if registering %}minlength="8" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}>
+    </label>
+    <button>{{ "Crear cuenta" if registering else "Entrar" }}</button>
+  </form>
+  <p class="muted">
+    {% if registering %}¿Ya tienes cuenta? <a href="/entrar">Entra</a>
+    {% else %}¿No tienes cuenta? <a href="/registro">Créala</a>{% endif %}
+  </p>
+</section>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Tus productos</h1>
+<form action="/productos" method="post" class="panel add">
+  {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+  <label class="grow">URL del producto
+    <input type="url" name="url" value="{{ url }}" list="demo" placeholder="https://demo.local/teclado" required>
+  </label>
+  <label>Precio objetivo
+    <input name="target" value="{{ target }}" inputmode="decimal" placeholder="19,99" required>
+  </label>
+  <button>Vigilar</button>
+  <datalist id="demo">
+    {% for key in demo_products %}<option value="https://demo.local/{{ key }}">{% endfor %}
+  </datalist>
+  <p class="muted hint">Funciona con productos de books.toscrape.com y con la tienda inventada demo.local, cuyos precios cambian en cada consulta.</p>
+</form>
+{% for product in products %}
+  {% include "_card.html" %}
+{% else %}
+  <p class="empty muted">Todavía no vigilas nada. Prueba con https://demo.local/teclado</p>
+{% endfor %}
+{% endblock %}
