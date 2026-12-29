@@ -48,6 +48,7 @@ async def security_headers(
     request: Request, call_next: Callable[[Request], Awaitable[Response]]
 ) -> Response:
     response = await call_next(request)
+    response.headers["X-App"] = "monitor-precios"  # edge/worker.js reconoce así las respuestas
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
     if request.url.path.startswith("/static/"):
