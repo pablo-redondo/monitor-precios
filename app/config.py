@@ -4,6 +4,8 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_SECRET = "clave-solo-para-desarrollo"
+DEMO_EMAIL = "demo@example.com"
+DEMO_PASSWORD = "demo1234"
 
 
 class Settings(BaseSettings):

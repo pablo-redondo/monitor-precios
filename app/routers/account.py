@@ -9,10 +9,10 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlalchemy import select
 
 from app.channels import DISCORD_WEBHOOK
+from app.config import DEMO_EMAIL
 from app.models import ApiToken, User
 from app.routers.products import page_context
 from app.security import DB, CurrentUser
-from app.seed import EMAIL as DEMO_EMAIL
 from app.web import templates
 
 router = APIRouter(prefix="/ajustes")

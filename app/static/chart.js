@@ -62,11 +62,16 @@ class PriceChart {
 
   setRange(days) {
     const end = this.all.at(-1)[0];
-    this.points = this.all.filter(([time]) => time >= end - days * DAY);
+    const start = end - days * DAY;
+    this.points = this.all.filter(([time]) => time >= start);
+    // El precio que ya estaba vigente al empezar el periodo también se dibuja.
+    const previous = this.all.findLast(([time]) => time < start);
+    if (previous) this.points.unshift([start, previous[1], previous[2]]);
     this.days = Math.max(1, Math.round((end - this.points[0][0]) / DAY));
     const prices = this.points.map((p) => p[1]);
     const low = Math.min(...prices);
-    const high = Math.max(...prices);
+    const high = Math.max(...prices, ...this.points.map((p) => p[2] ?? 0));
+    this.fresh = this.points.length < 2 || end - this.points[0][0] < DAY;
     const pad = Math.max((high - low) * 0.18, high * 0.06);
     this.ticks = niceTicks(Math.max(0, low - pad), high + pad / 2);
     this.min = this.ticks[0];
@@ -85,8 +90,9 @@ class PriceChart {
     this.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
     this.svg.setAttribute("aria-label", `Precio de ${this.name} en los últimos ${this.days} días`);
 
-    const start = this.points[0][0];
-    const span = Math.max(this.points.at(-1)[0] - start, DAY);
+    // Con menos de un día de datos, el último punto sigue quedando a la derecha.
+    const span = Math.max(this.points.at(-1)[0] - this.points[0][0], DAY);
+    const start = this.points.at(-1)[0] - span;
     this.x = (time) => HEIGHT_PAD.left + ((time - start) / span) * (this.right - HEIGHT_PAD.left);
     this.y = (cents) =>
       this.bottom - ((cents - this.min) / (this.max - this.min)) * (this.bottom - HEIGHT_PAD.top);
@@ -102,8 +108,18 @@ class PriceChart {
       const label = (this.ticks[1] - this.ticks[0]) % 100 ? this.money : this.round;
       nodes.push(svg("text", { x: HEIGHT_PAD.left - 10, y: this.y(tick) + 5, "text-anchor": "end" }, label.format(tick / 100)));
     }
-    nodes.push(svg("text", { x: HEIGHT_PAD.left, y: height - 6 }, this.day.format(start * 1000)));
+    if (!this.fresh) nodes.push(svg("text", { x: HEIGHT_PAD.left, y: height - 6 }, this.day.format(start * 1000)));
     nodes.push(svg("text", { x: this.right, y: height - 6, "text-anchor": "end" }, "Hoy"));
+    // El precio "antes" que anuncia la tienda, tramo a tramo.
+    this.points.forEach(([time, , list], i) => {
+      const next = this.points[i + 1]?.[0] ?? time;
+      if (list) nodes.push(svg("line", { class: "before", x1: this.x(time), x2: Math.max(this.x(next), this.x(time) + 4), y1: this.y(list), y2: this.y(list) }));
+    });
+    const listed = this.points.findLast((p) => p[2]);
+    if (listed) {
+      const text = `Precio tachado: ${this.money.format(listed[2] / 100)}`;
+      nodes.push(svg("text", { x: this.x(listed[0]) - 4, y: this.y(listed[2]) - 8, "text-anchor": "end" }, text));
+    }
     this.hit = svg("path", { class: "hit" });
     this.aim = svg("line", { class: "aim", x1: HEIGHT_PAD.left, x2: width - 20 });
     this.cross = svg("line", { class: "cross", y1: HEIGHT_PAD.top, y2: this.bottom, visibility: "hidden" });
@@ -147,7 +163,7 @@ class PriceChart {
     this.handle.setAttribute("aria-valuetext", this.money.format(this.target / 100));
     // Lo que queda entre el objetivo y el precio, cuando el precio está por debajo.
     const area = this.steps((cents) => Math.max(this.y(cents), y));
-    this.hit.setAttribute("d", `${area}V${y}H${HEIGHT_PAD.left}Z`);
+    this.hit.setAttribute("d", `${area}V${y}H${this.x(this.points[0][0])}Z`);
     this.explain();
   }
 
@@ -158,7 +174,9 @@ class PriceChart {
     const prices = this.points.map((p) => p[1]).sort((a, b) => a - b);
     const saving = prices[Math.floor(prices.length / 2)] - this.target;
     let text;
-    if (!times) {
+    if (this.fresh) {
+      text = "Lo vigilamos desde hoy. La gráfica irá creciendo con cada consulta.";
+    } else if (!times) {
       text = `A ${price} no lo habrías conseguido ni una vez en ${this.days} días.`;
     } else if (this.points.every((p) => p[1] <= this.target)) {
       text = `A ${price} lo habrías comprado cualquier día. Puedes pedir más.`;

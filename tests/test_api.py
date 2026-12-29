@@ -42,7 +42,7 @@ def test_product_lifecycle(client, token):
 
 
 def test_validation(client, token):
-    bad_store = client.post("/api/v1/products", json={"url": "https://x.com"}, headers=token)
+    bad_store = client.post("/api/v1/products", json={"url": "https://localhost/x"}, headers=token)
     assert bad_store.status_code == 422
     bad_target = {"url": OTHER_URL, "target_cents": -1}
     assert client.post("/api/v1/products", json=bad_target, headers=token).status_code == 422

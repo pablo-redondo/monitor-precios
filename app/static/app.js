@@ -15,7 +15,13 @@ document.body.addEventListener("htmx:sendError", () => {
 
 document.addEventListener("submit", (event) => {
   const question = event.target.dataset.confirm;
-  if (question && !confirm(question)) event.preventDefault();
+  if (question && !confirm(question)) return event.preventDefault();
+  // Consultar una tienda tarda unos segundos: que se note que está en ello.
+  const button = event.target.querySelector("button[data-wait]");
+  if (button) {
+    button.textContent = button.dataset.wait;
+    button.setAttribute("aria-busy", "true");
+  }
 });
 
 document.addEventListener("click", (event) => {

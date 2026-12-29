@@ -15,7 +15,7 @@ no son exactos: en Python, igual que en JavaScript, 0.1 + 0.2 != 0.3.
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
@@ -68,6 +68,10 @@ class Listing(Base):
     list_cents: Mapped[int | None] = mapped_column(default=None)
     last_checked_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
     next_check_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, index=True)
+    # server_default: así la migración puede rellenar las filas que ya existían.
+    available: Mapped[bool] = mapped_column(default=True, server_default=true())
+    image_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    gtin: Mapped[str | None] = mapped_column(String(13), default=None)
     failures: Mapped[int] = mapped_column(default=0)
     last_error: Mapped[str | None] = mapped_column(String(300), default=None)
 
@@ -88,6 +92,8 @@ class PricePoint(Base):
     cents: Mapped[int]
     list_cents: Mapped[int | None] = mapped_column(default=None)
     checked_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    # No lo vimos nosotros: la tienda dice que tenía este precio desde esa fecha.
+    declared: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     listing: Mapped[Listing] = relationship(back_populates="prices")
 

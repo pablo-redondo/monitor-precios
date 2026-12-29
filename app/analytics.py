@@ -14,6 +14,7 @@ from typing import Literal, Protocol
 REFERENCE_DAYS = 30
 STATS_DAYS = 90
 MIN_DAYS = 7  # con menos historia no damos consejos
+PERMANENT_DAYS = 60  # una "rebaja" más larga que esto ya es el precio normal
 
 
 class Point(Protocol):
@@ -25,7 +26,7 @@ class Point(Protocol):
     def checked_at(self) -> datetime: ...
 
 
-SaleKind = Literal["real", "exagerada", "inflada", "sin_datos"]
+SaleKind = Literal["real", "exagerada", "inflada", "permanente", "sin_datos"]
 AdviceKind = Literal["compra", "espera", "ojo", "normal", "sin_datos"]
 
 
@@ -36,6 +37,7 @@ class Sale:
     real: float  # % frente al mínimo de los 30 días anteriores
     reference_cents: int
     started_at: datetime
+    days: int  # los que lleva con este mismo precio
 
 
 @dataclass(frozen=True)
@@ -95,10 +97,16 @@ def check_sale(points: Sequence[Point]) -> Sale | None:
         start -= 1
     started_at = points[start].checked_at
     claimed = discount(current.list_cents, current.cents)
+    same = len(points) - 1
+    while same > start and points[same - 1].cents == current.cents:
+        same -= 1
+    days = (current.checked_at - points[same].checked_at).days
 
+    kind: SaleKind
     before = points[:start]
     if not before or started_at - before[0].checked_at < timedelta(days=MIN_DAYS):
-        return Sale("sin_datos", claimed, 0.0, current.list_cents, started_at)
+        kind = "permanente" if days >= PERMANENT_DAYS else "sin_datos"
+        return Sale(kind, claimed, 0.0, current.list_cents, started_at, days)
 
     window_start = started_at - timedelta(days=REFERENCE_DAYS)
     window = [p.cents for p in before if p.checked_at >= window_start]
@@ -107,14 +115,15 @@ def check_sale(points: Sequence[Point]) -> Sale | None:
     reference = min(window)
     real = discount(reference, current.cents)
 
-    kind: SaleKind
-    if real <= 1:
+    if days >= PERMANENT_DAYS:
+        kind = "permanente"
+    elif real <= 1:
         kind = "inflada"
     elif claimed - real <= 3:
         kind = "real"
     else:
         kind = "exagerada"
-    return Sale(kind, claimed, real, reference, started_at)
+    return Sale(kind, claimed, real, reference, started_at, days)
 
 
 def percentile(values: Sequence[int], percent: float) -> int:
@@ -136,16 +145,25 @@ def predict_next_drop(daily: Sequence[int], today: date) -> date | None:
 
 def give_advice(score: int, trend: float, days: int, sale: Sale | None, record: bool) -> Advice:
     """Convierte los números en una recomendación. El orden de los casos importa."""
+    if sale and sale.kind == "permanente":
+        return Advice(
+            "normal",
+            "Ya es su precio normal",
+            f"Lo anuncian con un {sale.claimed:.0f} % menos, pero lleva {sale.days} días así. "
+            "No hay prisa.",
+        )
     if days < MIN_DAYS:
+        since = "hoy" if days == 1 else "ayer" if days == 2 else f"hace {days - 1} días"
         return Advice(
             "sin_datos",
-            "Aún es pronto",
-            f"Hacen falta {MIN_DAYS} días de historia para comparar. Llevamos {days}.",
+            "Lo estamos conociendo",
+            f"Lo vigilamos desde {since}. Con {MIN_DAYS} días de historia "
+            "ya podremos decirte si es buen momento.",
         )
     if sale and sale.kind == "inflada":
         return Advice(
             "ojo",
-            "La rebaja es de mentira",
+            "No está más barato",
             f"Anuncian un {sale.claimed:.0f} %, pero en los 30 días anteriores "
             "ya costó esto o menos.",
         )

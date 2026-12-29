@@ -13,18 +13,18 @@
     <form action="/productos" method="post" class="add-form">
       {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
       <label>Dirección del producto
-        <input type="url" name="url" value="{{ url }}" placeholder="https://books.toscrape.com/…" required>
+        <input type="text" inputmode="url" name="url" value="{{ url }}" placeholder="https://www.ikea.com/es/es/p/…" required>
       </label>
       <label>Tu precio objetivo <small>Si lo dejas vacío, lo propone la app</small>
         <input name="target" value="{{ target }}" inputmode="decimal" placeholder="19,99">
       </label>
-      <button>Vigilar</button>
-      <p class="hint">Funciona con libros de <a href="https://books.toscrape.com" target="_blank" rel="noopener">books.toscrape.com</a> y con la tienda de prueba, que es inventada:</p>
+      <button data-wait="Consultando…">Vigilar</button>
+      <p class="hint">Probado con {{ stores | join(", ") }}. Suele funcionar con cualquier tienda que publique sus precios para Google; algunas, como Amazon o PcComponentes, no lo permiten.</p>
+      {% if suggestions %}
       <p class="picks">
-        {% for key, product in demo_products.items() if "https://demo.local/" ~ key not in watched_urls %}
-        <button class="small" type="button" data-fill="https://demo.local/{{ key }}">{{ product.name }}</button>
-        {% else %}<span class="hint">Ya los tienes todos.</span>{% endfor %}
+        {% for s in suggestions %}<button class="small" type="button" data-fill="{{ s.url }}">{{ s.name }}</button>{% endfor %}
       </p>
+      {% endif %}
     </form>
   </details>
 </section>

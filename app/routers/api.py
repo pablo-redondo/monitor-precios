@@ -11,9 +11,9 @@ from sqlalchemy import select
 
 from app import services
 from app.analytics import AdviceKind, SaleKind
+from app.fetch import StoreError
 from app.models import ApiToken, User, Watch, now
 from app.security import DB
-from app.stores import StoreError
 
 router = APIRouter(prefix="/api/v1", tags=["Productos"])
 bearer = HTTPBearer(auto_error=False, description="Token creado en Ajustes")
@@ -40,6 +40,7 @@ class SaleOut(BaseModel):
     claimed_percent: float = Field(description="Descuento que anuncia la tienda")
     real_percent: float = Field(description="Descuento frente al mínimo de los 30 días previos")
     reference_cents: int
+    days: int = Field(description="Días que lleva con este mismo precio rebajado")
 
 
 class WatchOut(BaseModel):
@@ -48,6 +49,10 @@ class WatchOut(BaseModel):
     url: str
     currency: str
     current_cents: int
+    list_cents: int | None = Field(description="Precio tachado que anuncia la tienda")
+    available: bool
+    image_url: str | None
+    gtin: str | None = Field(description="Código de barras (EAN), si la tienda lo publica")
     target_cents: int
     typical_cents: int
     lowest_cents: int
@@ -59,7 +64,7 @@ class WatchOut(BaseModel):
 
 
 class WatchIn(BaseModel):
-    url: str = Field(max_length=1000, examples=["https://demo.local/teclado"])
+    url: str = Field(max_length=1000, examples=["https://store.steampowered.com/app/1245620/"])
     target_cents: int | None = Field(
         None, gt=0, le=100_000_000, description="Si falta, se propone uno a partir del histórico"
     )
@@ -69,6 +74,7 @@ class PriceOut(BaseModel):
     checked_at: datetime
     cents: int
     list_cents: int | None
+    declared: bool = Field(description="Dato que da la tienda, no una consulta nuestra")
 
 
 def to_out(db: DB, watch: Watch) -> WatchOut:
@@ -80,6 +86,10 @@ def to_out(db: DB, watch: Watch) -> WatchOut:
         url=listing.url,
         currency=listing.currency,
         current_cents=listing.current_cents,
+        list_cents=listing.list_cents,
+        available=listing.available,
+        image_url=listing.image_url,
+        gtin=listing.gtin,
         target_cents=watch.target_cents,
         typical_cents=insight.typical,
         lowest_cents=insight.low,
@@ -90,6 +100,7 @@ def to_out(db: DB, watch: Watch) -> WatchOut:
             claimed_percent=round(sale.claimed, 1),
             real_percent=round(sale.real, 1),
             reference_cents=sale.reference_cents,
+            days=sale.days,
         )
         if sale
         else None,
@@ -130,9 +141,7 @@ def get_product(db: DB, watch: ApiWatch) -> WatchOut:
 @router.get("/products/{watch_id}/prices", summary="Histórico del último año")
 def get_prices(db: DB, watch: ApiWatch) -> list[PriceOut]:
     points = services.load_history(db, [watch.listing_id])[watch.listing_id]
-    return [
-        PriceOut(checked_at=p.checked_at, cents=p.cents, list_cents=p.list_cents) for p in points
-    ]
+    return [PriceOut.model_validate(p, from_attributes=True) for p in points]
 
 
 @router.delete("/products/{watch_id}", status_code=204, summary="Deja de vigilarlo")

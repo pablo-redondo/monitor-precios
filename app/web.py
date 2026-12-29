@@ -12,12 +12,15 @@ from starlette.responses import Response
 from app.config import settings
 from app.money import format_money, price_parts
 from app.rules import RULES
+from app.stores import store_name
 
 BASE_DIR = Path(__file__).parent
 
 
 def sparkline(prices: Sequence[int], width: int = 240, height: int = 44) -> Markup:
     """Línea escalonada: un precio se mantiene hasta que cambia, no sube poco a poco."""
+    if len(prices) < 2:
+        return Markup('<p class="spark fine">Vigilado desde hoy</p>')
     low, high = min(prices), max(prices)
     step = width / max(len(prices) - 1, 1)
     span = (high - low) or 1
@@ -48,8 +51,8 @@ def ean13(text: str) -> str:
     return digits + str(-total % 10)
 
 
-def barcode(text: str) -> Markup:
-    code = ean13(text)
+def barcode(code: str) -> Markup:
+    """Dibuja las barras de un EAN-13 (13 cifras)."""
     parity = _PARITY[int(code[0])]
     left = "".join((_L if p == "L" else _G)[int(d)] for p, d in zip(parity, code[1:7], strict=True))
     bits = "101" + left + "01010" + "".join(_R[int(d)] for d in code[7:]) + "101"
@@ -75,5 +78,10 @@ templates.env.filters["money"] = format_money
 templates.env.filters["price_parts"] = price_parts
 templates.env.filters["percent"] = percent
 templates.env.globals.update(
-    settings=settings, sparkline=sparkline, barcode=barcode, ean13=ean13, RULES=RULES
+    settings=settings,
+    sparkline=sparkline,
+    barcode=barcode,
+    ean13=ean13,
+    store_name=store_name,
+    RULES=RULES,
 )

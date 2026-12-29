@@ -1,5 +1,6 @@
 """Piezas compartidas por los tests: base de datos en memoria y navegador simulado."""
 
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -8,15 +9,14 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app import stores
+from app import limits, stores
 from app.db import Base, get_db
-from app.demo_store import DemoPoint
 from app.main import app
 from app.models import User
 from app.stores import ProductInfo
 
-URL = "https://demo.local/teclado"
-OTHER_URL = "https://demo.local/raton"
+URL = "https://tienda.example/teclado"
+OTHER_URL = "https://tienda.example/raton"
 
 
 class FakeStore:
@@ -25,6 +25,8 @@ class FakeStore:
     def __init__(self):
         self.cents = 4500
         self.list_cents = None
+        self.since = None
+        self.currency = "EUR"
         self.error = None
         self.calls = 0
 
@@ -32,13 +34,14 @@ class FakeStore:
         self.calls += 1
         if self.error:
             raise self.error
-        return ProductInfo("Teclado", self.cents, "EUR", self.list_cents)
+        return ProductInfo("Teclado", self.cents, self.currency, self.list_cents, since=self.since)
 
 
 @pytest.fixture
 def store(monkeypatch):
     fake = FakeStore()
-    monkeypatch.setitem(stores.STORES, "demo.local", fake)
+    monkeypatch.setattr(stores, "fetch_product", fake)
+    limits._events.clear()
     return fake
 
 
@@ -73,6 +76,13 @@ def user(db):
     return user
 
 
+@dataclass(frozen=True)
+class FakePoint:
+    cents: int
+    list_cents: int | None
+    checked_at: datetime
+
+
 def register(client, email="ana@example.com"):
     return client.post("/registro", data={"email": email, "password": "secreta123"})
 
@@ -86,5 +96,5 @@ def series(*blocks):
     for days, cents, *before in blocks:
         for _ in range(days):
             when = START + timedelta(days=len(points))
-            points.append(DemoPoint(cents, before[0] if before else None, when))
+            points.append(FakePoint(cents, before[0] if before else None, when))
     return points

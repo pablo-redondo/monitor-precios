@@ -1,19 +1,20 @@
 """Lógica del negocio. No sabe nada de HTTP: la usan tanto la web como el worker."""
 
 import logging
-from datetime import timedelta
+from datetime import UTC, datetime, time, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import stores
+from app import limits, stores
 from app.analytics import Insight, analyze
 from app.channels import CHANNELS, DeliveryError
-from app.config import settings
+from app.config import DEMO_EMAIL, settings
+from app.fetch import StoreError
 from app.models import Alert, AlertRule, Delivery, Listing, PricePoint, User, Watch, now
 from app.rules import RULES, Context
-from app.stores import ProductInfo, StoreError
+from app.stores import KNOWN_STORES, ProductInfo, store_name
 
 log = logging.getLogger(__name__)
 
@@ -59,6 +60,13 @@ def check_interval(volatility: float) -> timedelta:
 
 def record_price(db: Session, listing: Listing, info: ProductInfo) -> Insight:
     """Guarda un precio nuevo y decide cuándo volver a mirar."""
+    if info.currency != listing.currency:
+        # Mezclar euros y dólares estropearía el histórico para siempre.
+        raise StoreError(f"La tienda ha respondido en {info.currency}, no en {listing.currency}")
+    listing.name = info.name
+    listing.available = info.available
+    listing.image_url = info.image_url or listing.image_url
+    listing.gtin = info.gtin or listing.gtin
     listing.current_cents = info.cents
     listing.list_cents = info.list_cents
     listing.last_checked_at = now()
@@ -75,6 +83,7 @@ def check_listing(db: Session, listing: Listing) -> None:
     """Consulta el precio y crea los avisos que toquen, todo en la misma transacción."""
     try:
         info = stores.fetch_product(listing.url)
+        insight = record_price(db, listing, info)
     except StoreError as error:
         listing.failures += 1
         listing.last_error = str(error)[:300]
@@ -84,7 +93,6 @@ def check_listing(db: Session, listing: Listing) -> None:
         db.commit()
         return
 
-    insight = record_price(db, listing, info)
     for watch in listing.watches:
         evaluate_rules(db, watch, insight)
     db.commit()
@@ -205,6 +213,10 @@ def unread_alerts(db: Session, user: User) -> int:
 def add_watch(db: Session, user: User, url: str, target_cents: int | None) -> Watch:
     """Empieza a vigilar una URL. Sin objetivo, propone uno a partir del histórico."""
     url = stores.normalize_url(url)
+    if user.email == DEMO_EMAIL and store_name(url) not in KNOWN_STORES.values():
+        # La cuenta de prueba es pública: así nadie puede colgar en ella cualquier cosa.
+        names = ", ".join(KNOWN_STORES.values())
+        raise StoreError(f"En la cuenta de prueba solo valen: {names}. Crea la tuya para el resto")
     total = db.scalar(select(func.count()).where(Watch.user_id == user.id)) or 0
     if total >= settings.max_products_per_user:
         raise StoreError(f"Has llegado al límite de {settings.max_products_per_user} productos")
@@ -212,12 +224,21 @@ def add_watch(db: Session, user: User, url: str, target_cents: int | None) -> Wa
     try:
         listing = db.scalar(select(Listing).where(Listing.url == url))
         if listing is None:
+            if not limits.allow(f"add:{user.id}", limit=30, seconds=600):
+                raise StoreError("Demasiadas consultas seguidas. Prueba en unos minutos")
             info = stores.fetch_product(url)
             listing = Listing(
                 url=url, name=info.name, currency=info.currency, current_cents=info.cents
             )
             db.add(listing)
             db.flush()
+            if info.since:
+                start = datetime.combine(info.since, time(), UTC)
+                first = PricePoint(
+                    cents=info.cents, list_cents=info.list_cents, checked_at=start, declared=True
+                )
+                first.listing_id = listing.id
+                db.add(first)
             insight = record_price(db, listing, info)
         else:
             # Otra persona ya lo vigilaba: aprovechamos todo su histórico.
@@ -225,7 +246,7 @@ def add_watch(db: Session, user: User, url: str, target_cents: int | None) -> Wa
 
         if target_cents is None:
             usual = insight.suggested_target
-            target_cents = usual if usual < insight.current else round(insight.current * 0.9)
+            target_cents = usual if usual < insight.current else insight.current * 9 // 10
         watch = Watch(
             user=user,
             listing=listing,
@@ -235,15 +256,21 @@ def add_watch(db: Session, user: User, url: str, target_cents: int | None) -> Wa
         db.add(watch)
         db.flush()
         # Lo que ya se cumple lo está viendo en pantalla: se desactiva sin crear aviso.
-        context = Context(insight, watch.target_cents, listing.currency)
-        for rule in watch.rules:
-            rule.armed = RULES[rule.kind].evaluate(context) is None
+        sync_rules(db, watch, insight)
         db.commit()
     except IntegrityError:
         # Lo impide la base de datos, incluso con dos clics a la vez.
         db.rollback()
         raise StoreError("Ya estás vigilando ese producto") from None
     return watch
+
+
+def sync_rules(db: Session, watch: Watch, insight: Insight | None = None) -> None:
+    """Desarma las reglas que ya se cumplen, sin crear avisos. No hace commit."""
+    insight = insight or get_insight(db, watch.listing)
+    context = Context(insight, watch.target_cents, watch.listing.currency)
+    for rule in watch.rules:
+        rule.armed = RULES[rule.kind].evaluate(context) is None
 
 
 def set_target(db: Session, watch: Watch, target_cents: int) -> Alert | None:

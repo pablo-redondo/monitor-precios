@@ -6,21 +6,30 @@ Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
 **[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Probar sin registro». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
 
-![Portada con una gráfica en la que se arrastra una pegatina para elegir el precio objetivo](docs/portada.png)
+![Portada con productos reales de IKEA, Steam y Pompeii: se levanta la pegatina para saber cuánto llevan rebajados](docs/portada.png)
 
-![Panel con los productos como etiquetas de un estante de supermercado](docs/panel.png)
+![Panel con productos reales como etiquetas de un estante de supermercado](docs/panel.png)
 
-![Detalle de un producto cuya rebaja es falsa](docs/detalle.png)
+![Ficha de una cama de IKEA que lleva más de medio año al mismo precio rebajado](docs/detalle.png)
 
 ## Qué hace
 
-- **Detecta rebajas falsas.** Compara el precio con el más bajo de los 30 días anteriores a la rebaja, la referencia de la [Directiva Ómnibus](https://eur-lex.europa.eu/eli/dir/2019/2161/oj) europea, y la clasifica como real, exagerada o falsa.
+- **Vigila productos reales** a partir de su enlace: precio, precio tachado, foto, existencias y código de barras.
+- **Juzga cada rebaja.** La compara con el precio más bajo de los 30 días anteriores, la referencia de la [Directiva Ómnibus](https://eur-lex.europa.eu/eli/dir/2019/2161/oj) europea, y avisa si un descuento lleva tanto tiempo puesto que ya es el precio normal.
 - **Aconseja si comprar o esperar** según el histórico, la tendencia y, si el producto se rebaja con regularidad, la fecha probable de la próxima bajada.
 - **Objetivo arrastrable.** Al mover la pegatina sobre la gráfica se ve cuántas veces habrías conseguido ese precio. También funciona con el teclado.
-- **Cuatro reglas de aviso** por producto (objetivo, mínimo histórico, caída fuerte y rebaja real), con envío por la web, correo y Discord.
+- **Cuatro reglas de aviso** por producto, con envío por la web, correo y Discord.
 - **API REST** con tokens personales y documentación en `/docs`; exportación a CSV.
 
-Tiendas compatibles: [books.toscrape.com](https://books.toscrape.com), una web pensada para practicar scraping, y `demo.local`, una tienda inventada para ver todos los casos en acción. Las capturas usan esos datos simulados.
+### Tiendas
+
+Probado con IKEA, Steam, Casa del Libro, Hawkers, Pompeii y Nude Project. Debería funcionar con cualquier tienda que publique sus productos con [schema.org](https://schema.org/Product) o use Shopify.
+
+Algunas, como PcComponentes, Decathlon o MediaMarkt, rechazan las consultas automáticas. La aplicación no intenta esquivarlo.
+
+El histórico empieza el día en que alguien añade el producto, así que los primeros días no hay veredicto. La excepción son las tiendas que indican desde cuándo tienen ese precio, como IKEA; ese dato se guarda marcado como declarado por la tienda.
+
+Es un proyecto personal sin relación con ninguna de ellas. Los nombres y las fotos son de sus dueños.
 
 ## Ponerlo en marcha
 
@@ -70,7 +79,7 @@ curl -H "Authorization: Bearer mp_..." http://localhost:8000/api/v1/products
 
 ## Despliegue
 
-La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que cada hora comprueba los productos a los que les toca y reinicia la cuenta de prueba cada día. Render despliega desde `main`.
+La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que cada hora comprueba los productos a los que les toca y deshace los cambios de las visitas en la cuenta de prueba cada día. Render despliega desde `main`.
 
 ## Cómo está organizado
 
@@ -101,7 +110,9 @@ erDiagram
 | `app/analytics.py` | Veredicto de la rebaja, tendencia y consejo. Funciones puras |
 | `app/rules.py` | Registro de reglas de aviso |
 | `app/services.py` | Casos de uso: comprobar, avisar y enviar. Sin nada de HTTP |
-| `app/stores.py` | Obtiene nombre y precio de cada tienda |
+| `app/stores.py` | Lector de schema.org y casos especiales de Steam y Shopify |
+| `app/fetch.py` | Descargas seguras: SSRF, `robots.txt`, pausas y límites |
+| `app/catalog.py` | Productos de la cuenta de prueba |
 | `app/channels.py` | Correo y Discord |
 | `app/routers/` | Páginas, ajustes, autenticación y API |
 | `app/worker.py` | Ejecuta las comprobaciones y los envíos pendientes |
@@ -109,6 +120,10 @@ erDiagram
 
 ## Decisiones técnicas
 
+- **Un lector general en vez de un scraper por tienda.** Lee los datos estructurados que las tiendas publican para Google, que cambian mucho menos que el diseño de la página.
+- **Abierto a cualquier web, pero sin SSRF.** Solo acepta HTTPS y dominios públicos. Resuelve el DNS una vez, comprueba la IP y se conecta a esa misma, para que un segundo DNS no pueda cambiarla. Cada redirección vuelve a pasar los controles.
+- **Educado con las tiendas.** Se identifica, respeta `robots.txt`, espera entre peticiones y no insiste ante un 403.
+- **Nunca mezcla monedas.** Muchas tiendas eligen país según la IP y el worker está en otro continente: se pide el precio de España y se descarta cualquier respuesta en otra moneda.
 - **Un producto se consulta una vez aunque lo vigilen muchas personas.** `Listing` guarda la URL y su histórico; `Watch`, lo que cada persona quiere de él.
 - **PostgreSQL como cola, en vez de Celery y Redis.** Los workers reservan productos con `FOR UPDATE SKIP LOCKED`, así que se pueden lanzar varios sin que repitan trabajo. La reserva caduca por si uno muere a medias.
 - **Frecuencia adaptable.** Cada producto se mira cada 2, 6 o 12 horas según lo que varíe. Si la tienda falla, la espera se duplica hasta un máximo de dos días.
@@ -116,7 +131,7 @@ erDiagram
 - **Las reglas se arman y desarman.** Avisan al empezar a cumplirse y no repiten hasta que dejan de cumplirse. Varias a la vez forman un solo aviso.
 - **HTML del servidor con HTMX en vez de una SPA.** No se duplica lógica ni hay que compilar el frontend. Los formularios funcionan también sin JavaScript.
 - **Precios en céntimos enteros**, para no arrastrar errores de coma flotante.
-- **Seguridad.** Lista cerrada de tiendas y sin redirecciones, contra SSRF; contraseñas con Argon2; de los tokens solo se guarda el hash; CSP sin scripts en línea; cookie `HttpOnly` y `SameSite=Lax`.
+- **Seguridad.** Contraseñas con Argon2; de los tokens solo se guarda el hash; CSP sin scripts en línea; cookie `HttpOnly` y `SameSite=Lax`.
 
 ## Tests y calidad
 

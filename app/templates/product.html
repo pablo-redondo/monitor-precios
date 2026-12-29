@@ -1,29 +1,33 @@
 {% extends "base.html" %}
-{% from "_price.html" import price, verdict %}
+{% from "_price.html" import price, verdict, codebar %}
 {% block title %}{{ listing.name }} · Monitor de precios{% endblock %}
 {% block head %}<script type="module" src="/static/chart.js"></script>{% endblock %}
 {% block content %}
 <p class="back"><a href="/panel">← Tus productos</a></p>
 <section class="product-head">
-  <div class="tag big">
+  <div class="tag big{% if listing.image_url %} with-photo{% endif %}">
+    {% if listing.image_url %}<img class="big-photo" src="{{ listing.image_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
+    <p class="store">{{ store_name(listing.url) }}{% if not listing.available %}, <b>agotado</b>{% endif %}</p>
     <h1>{{ listing.name }}</h1>
     <div class="tag-price">{{ price(insight.current, listing.currency) }}{% if listing.list_cents %}<s>{{ listing.list_cents | money(listing.currency) }}</s>{% endif %}</div>
     {% if insight.sale %}<div class="tag-sticker">{{ verdict(insight.sale) }}</div>{% endif %}
     <div class="tag-foot">
-      <div class="code">{{ barcode(listing.url) }}<small>{{ ean13(listing.url) }}</small></div>
-      {% if simulated %}<small>Tienda inventada, precios simulados</small>{% else %}<a href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">Ver en la tienda</a>{% endif %}
+      {{ codebar(listing) }}
+      <a href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">Ver en {{ store_name(listing.url) }}</a>
     </div>
   </div>
   <div class="advice {{ insight.advice.kind }}">
     <h2>{{ insight.advice.title }}</h2>
     <p>{{ insight.advice.text }}</p>
-    {% if insight.sale and insight.sale.kind != "sin_datos" %}
+    {% if insight.sale and insight.sale.kind in ("real", "exagerada", "inflada") %}
     <dl class="versus">
       <div><dt>Dicen</dt><dd>−{{ insight.sale.claimed | percent }}</dd></div>
       <div><dt>Es</dt><dd>{% if insight.sale.real >= 0.5 %}−{{ insight.sale.real | percent }}{% elif insight.sale.real <= -0.5 %}+{{ (-insight.sale.real) | percent }}{% else %}0 %{% endif %}</dd></div>
     </dl>
     <p class="fine">Comparado con {{ insight.sale.reference_cents | money(listing.currency) }}, lo más barato de los 30 días anteriores a la rebaja.</p>
     {% endif %}
+    {% if insight.sale and insight.sale.kind == "sin_datos" %}<p class="fine">Cuando empezamos a vigilarlo ya anunciaba un {{ insight.sale.claimed | percent }} de descuento, así que no podemos comprobarlo. La próxima rebaja sí.</p>{% endif %}
+    {% if declared %}<p class="fine">{{ store_name(listing.url) }} indica que tiene este precio desde el {{ declared.checked_at.strftime("%d/%m/%Y") }}. Lo demás lo hemos consultado nosotros.</p>{% endif %}
     {% if insight.next_drop %}<p class="fine">Suele rebajarse con regularidad. La próxima bajada podría llegar hacia el {{ insight.next_drop.strftime("%d/%m") }}.</p>{% endif %}
   </div>
 </section>
@@ -66,7 +70,7 @@
       <div><dt>Precio habitual</dt><dd>{{ insight.typical | money(listing.currency) }}</dd></div>
       <div><dt>Lo más barato</dt><dd>{{ insight.low | money(listing.currency) }}</dd></div>
       <div><dt>Lo más caro</dt><dd>{{ insight.high | money(listing.currency) }}</dd></div>
-      <div><dt>Días más caro que hoy</dt><dd>{{ insight.score | percent }}</dd></div>
+      <div><dt>Días más caro que hoy</dt><dd>{% if insight.low == insight.high %}No ha cambiado{% else %}{{ insight.score | percent }}{% endif %}</dd></div>
       <div><dt>Tendencia semanal</dt><dd>{{ "+" if insight.trend > 0.05 }}{{ (insight.trend | percent(1)) | replace("-", "−") }}</dd></div>
       <div><dt>Variabilidad</dt><dd>{{ insight.volatility | percent(1) }}</dd></div>
       <div><dt>Días de historia</dt><dd>{{ insight.days }}</dd></div>
@@ -78,8 +82,8 @@
 <details class="data">
   <summary>Ver el histórico en una tabla</summary>
   <div class="table-wrap"><table>
-    <thead><tr><th>Fecha (UTC)</th><th>Precio</th><th>Precio «antes»</th></tr></thead>
-    <tbody>{% for p in points | reverse %}<tr><td>{{ p.checked_at.strftime("%d/%m/%Y %H:%M") }}</td><td>{{ p.cents | money(listing.currency) }}</td><td>{{ p.list_cents | money(listing.currency) if p.list_cents else "" }}</td></tr>{% endfor %}</tbody>
+    <thead><tr><th>Fecha (UTC)</th><th>Precio</th><th>Precio «antes»</th><th>Origen</th></tr></thead>
+    <tbody>{% for p in points | reverse %}<tr><td>{{ p.checked_at.strftime("%d/%m/%Y %H:%M") }}</td><td>{{ p.cents | money(listing.currency) }}</td><td>{{ p.list_cents | money(listing.currency) if p.list_cents else "" }}</td><td>{{ "La tienda" if p.declared else "Consulta" }}</td></tr>{% endfor %}</tbody>
   </table></div>
 </details>
 <div class="actions">

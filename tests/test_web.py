@@ -13,13 +13,9 @@ def add(client, url=URL, target="40"):
     return client.post("/productos", data={"url": url, "target": target})
 
 
-def test_landing_is_public(client):
-    page = client.get("/").text
-    assert "¿De verdad está rebajado?" in page
-    for verdict in ("Rebaja real", "Rebaja falsa", "Rebaja exagerada"):
-        assert verdict in page
-    assert client.get("/demo/teclado.json").json()["points"]
-    assert client.get("/demo/nada.json").status_code == 404
+def test_landing_without_demo_account(client):
+    assert "¿De verdad está rebajado?" in client.get("/").text
+    assert client.get("/portada/1.json").status_code == 404
 
 
 def test_requires_login(client):
@@ -47,7 +43,7 @@ def test_register_validations(client):
 
 def test_add_product_errors(client):
     register(client)
-    assert "Tienda no compatible" in add(client, "https://example.com/x").text
+    assert "dirección completa" in add(client, "http://127.0.0.1/admin").text
     assert "precio válido" in add(client, target="barato").text
     assert "Teclado" in add(client).text
     assert "Ya estás vigilando" in add(client).text
@@ -153,7 +149,7 @@ def test_not_found_page(client):
     assert client.get("/api/v1/no-existe").json() == {"detail": "Not Found"}
 
 
-@pytest.mark.parametrize("text", ["a", "teclado", "https://demo.local/raton"])
+@pytest.mark.parametrize("text", ["a", "teclado", "https://tienda.example/raton"])
 def test_ean13_check_digit(text):
     code = ean13(text)
     assert len(code) == 13 and code[0] == "2"

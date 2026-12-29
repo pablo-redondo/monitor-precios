@@ -32,14 +32,12 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: pytest
-      - name: Migraciones, datos de prueba y worker en PostgreSQL
+      - name: Migraciones y worker en PostgreSQL
         env:
           DATABASE_URL: postgresql://monitor:monitor@localhost:5432/monitor
         run: |
           alembic upgrade head
           alembic check
-          python -m app.seed
-          python -m app.seed --reset
           python -m app.worker --once
 
   docker:

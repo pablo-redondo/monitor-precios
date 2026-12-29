@@ -4,8 +4,8 @@ import pytest
 
 from app import channels, services
 from app.channels import DeliveryError
+from app.fetch import StoreError
 from app.models import Alert, Delivery, Listing, PricePoint, User, Watch, now
-from app.stores import StoreError
 from tests.conftest import OTHER_URL, URL
 
 
@@ -163,3 +163,27 @@ def test_limit_and_duplicates(db, user, store, monkeypatch):
     with pytest.raises(StoreError, match="límite"):
         services.add_watch(db, user, OTHER_URL, 4000)
     assert db.query(Watch).count() == 1
+
+
+def test_store_declared_date_starts_the_history(db, user, store):
+    store.since = now().date() - timedelta(days=100)
+    store.list_cents = 6000
+    watch = services.add_watch(db, user, URL, 4000)
+    first, last = services.load_history(db, [watch.listing_id])[watch.listing_id]
+    assert (first.declared, last.declared) == (True, False)
+    assert services.get_insight(db, watch.listing).sale.kind == "permanente"
+
+
+def test_never_mixes_currencies(db, user, store):
+    watch = services.add_watch(db, user, URL, 4000)
+    store.currency, store.cents = "USD", 100
+    services.check_listing(db, watch.listing)
+    assert "USD" in watch.listing.last_error
+    assert watch.listing.current_cents == 4500 and alerts(db) == []
+
+
+def test_too_many_new_products_in_a_row(db, user, store, monkeypatch):
+    monkeypatch.setattr(services.limits, "allow", lambda *args, **kwargs: False)
+    with pytest.raises(StoreError, match="Demasiadas"):
+        services.add_watch(db, user, URL, 4000)
+    assert store.calls == 0

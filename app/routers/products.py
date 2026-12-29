@@ -12,12 +12,15 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
-from app import demo_store, services
+from app import services
 from app.analytics import Insight, analyze, daily_prices, discount
+from app.catalog import CATALOG
+from app.config import DEMO_EMAIL
+from app.fetch import StoreError
 from app.models import Alert, User, Watch, now
 from app.money import to_cents
 from app.security import DB, CurrentUser, is_logged_in
-from app.stores import StoreError
+from app.stores import KNOWN_STORES, store_name
 from app.web import templates, toast
 
 router = APIRouter()
@@ -34,6 +37,10 @@ class Card:
     @property
     def on_target(self) -> bool:
         return self.insight.current <= self.watch.target_cents
+
+    @property
+    def store(self) -> str:
+        return store_name(self.watch.listing.url)
 
 
 def make_cards(db: Session, watches: list[Watch]) -> list[Card]:
@@ -53,8 +60,11 @@ FILTERS: dict[str, tuple[str, Callable[[Card], bool]]] = {
     "objetivo": ("En objetivo", lambda c: c.on_target),
     "rebajas": ("Rebajados", lambda c: c.insight.sale is not None),
     "falsas": (
-        "Rebajas dudosas",
-        lambda c: c.insight.sale is not None and c.insight.sale.kind in ("inflada", "exagerada"),
+        "No tan rebajados",
+        lambda c: (
+            c.insight.sale is not None
+            and c.insight.sale.kind in ("inflada", "exagerada", "permanente")
+        ),
     ),
 }
 SORTS: dict[str, tuple[str, Callable[[Card], Any]]] = {
@@ -91,31 +101,49 @@ def page_context(db: Session, user: User) -> dict[str, Any]:
 def landing(request: Request, db: DB) -> HTMLResponse | RedirectResponse:
     if is_logged_in(request, db):
         return RedirectResponse("/panel", status_code=303)
-    today = now().date()
-    examples = []
-    for key in ("cafetera", "teclado", "auriculares"):
-        # Cada ejemplo se enseña en su última rebaja, para que siempre haya algo que mirar.
-        day = demo_store.last_sale_day(key, today)
-        points = demo_store.history(key, day, 120)
-        examples.append(
-            {
-                "key": key,
-                "product": demo_store.DEMO_PRODUCTS[key],
-                "insight": analyze(points, day),
-                "before": points[-1].list_cents,
-                "spark": [p.cents for p in points[-60:]],
-            }
-        )
-    return templates.TemplateResponse(request, "landing.html", {"examples": examples})
+    query = (
+        select(Watch)
+        .join(User)
+        .where(User.email == DEMO_EMAIL)
+        .options(selectinload(Watch.listing))
+        .order_by(Watch.id)
+    )
+    cards = make_cards(db, list(db.scalars(query)))
+    context = {
+        "examples": pick_examples(cards),
+        # En la gráfica grande, el producto cuyo precio más se ha movido.
+        "featured": max(cards, key=lambda c: (len(set(c.spark)), c.insight.days), default=None),
+        "stores": KNOWN_STORES.values(),
+    }
+    return templates.TemplateResponse(request, "landing.html", context)
 
 
-@router.get("/demo/{key}.json")
-def demo_history(key: str) -> dict[str, Any]:
-    """Datos de la gráfica de la portada (tienda simulada)."""
-    if key not in demo_store.DEMO_PRODUCTS:
+def pick_examples(cards: list[Card], total: int = 3) -> list[Card]:
+    """Rebajas de ahora mismo, lo más variadas posible y con respuesta si la hay."""
+    on_sale = [(c, c.insight.sale) for c in cards if c.insight.sale]
+    known = [(c, sale) for c, sale in on_sale if sale.kind != "sin_datos"]
+    chosen: dict[tuple[str, str, int], Card] = {}
+    for card, sale in known:  # distintas en tienda y veredicto, o al menos en duración
+        if len(chosen) < total - 1:
+            chosen.setdefault((card.store, sale.kind, sale.days), card)
+    for group in (on_sale, known):
+        for card, _ in group:
+            stores = {c.store for c in chosen.values()}
+            new = card.store not in stores or group is known
+            if len(chosen) < total and new and card not in chosen.values():
+                chosen[card.store, "", card.watch.id] = card
+    return list(chosen.values())
+
+
+@router.get("/portada/{watch_id}.json")
+def landing_history(watch_id: int, db: DB) -> dict[str, Any]:
+    """Datos de la gráfica de la portada. Solo sirve lo que vigila la cuenta de prueba."""
+    query = select(Watch).join(User).where(Watch.id == watch_id, User.email == DEMO_EMAIL)
+    watch = db.scalar(query)
+    if watch is None:
         raise HTTPException(404)
-    points = demo_store.history(key, now().date(), 120)
-    return chart_data(demo_store.DEMO_PRODUCTS[key].name, "EUR", points)
+    points = services.load_history(db, [watch.listing_id])[watch.listing_id]
+    return chart_data(watch.listing.name, watch.listing.currency, points)
 
 
 def chart_data(name: str, currency: str, points: Any) -> dict[str, Any]:
@@ -153,9 +181,11 @@ def show_panel(
     visible = [
         c
         for c in cards
-        if FILTERS[ver][1](c) and all(w in c.watch.listing.name.lower() for w in words)
+        if FILTERS[ver][1](c)
+        and all(w in f"{c.watch.listing.name} {c.store}".lower() for w in words)
     ]
     visible.sort(key=SORTS[orden][1])
+    watched = {c.watch.listing.url for c in cards}
     context = page_context(db, user) | {
         "cards": visible,
         "total": len(cards),
@@ -166,8 +196,8 @@ def show_panel(
         "q": q,
         "ver": ver,
         "orden": orden,
-        "demo_products": demo_store.DEMO_PRODUCTS,
-        "watched_urls": {c.watch.listing.url for c in cards},
+        "suggestions": [s for s in CATALOG if s.url not in watched],
+        "stores": KNOWN_STORES.values(),
         "error": error,
         "url": url,
         "target": target,
@@ -224,7 +254,7 @@ def detail(request: Request, db: DB, user: CurrentUser, watch: OwnWatch) -> HTML
         "points": points,
         "alerts": alerts.all(),
         "active_rules": {rule.kind for rule in watch.rules},
-        "simulated": watch.listing.url.startswith(f"https://{demo_store.HOST}/"),
+        "declared": next((p for p in points if p.declared), None),
     }
     return templates.TemplateResponse(request, "product.html", context)
 
@@ -240,10 +270,12 @@ def history_csv(db: DB, watch: OwnWatch) -> Response:
     points = services.load_history(db, [watch.listing_id])[watch.listing_id]
     file = io.StringIO()
     writer = csv.writer(file)
-    writer.writerow(["fecha_utc", "precio", "precio_anunciado_antes", "moneda"])
+    writer.writerow(["fecha_utc", "precio", "precio_anunciado_antes", "moneda", "origen"])
     for p in points:
         before = f"{p.list_cents / 100:.2f}" if p.list_cents else ""
-        row = [p.checked_at.isoformat(), f"{p.cents / 100:.2f}", before, watch.listing.currency]
+        source = "declarado por la tienda" if p.declared else "consultado"
+        price = f"{p.cents / 100:.2f}"
+        row = [p.checked_at.isoformat(), price, before, watch.listing.currency, source]
         writer.writerow(row)
     headers = {"Content-Disposition": f'attachment; filename="historico-{watch.id}.csv"'}
     return Response(file.getvalue(), media_type="text/csv", headers=headers)
