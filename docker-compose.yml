@@ -1,0 +1,45 @@
+# Entorno local completo: docker compose up --build
+x-app: &app
+  build: .
+  environment: &env
+    DATABASE_URL: postgresql://monitor:monitor@db:5432/monitor
+    SECRET_KEY: ${SECRET_KEY:-clave-solo-para-desarrollo}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: monitor
+      POSTGRES_PASSWORD: monitor
+      POSTGRES_DB: monitor
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monitor"]
+      interval: 3s
+      retries: 10
+
+  web:
+    <<: *app
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/salud')"]
+      interval: 5s
+      retries: 10
+
+  worker:
+    <<: *app
+    command: python -m app.worker
+    environment:
+      <<: *env
+      CHECK_INTERVAL_MINUTES: ${CHECK_INTERVAL_MINUTES:-5}
+    depends_on:
+      web: # la web aplica las migraciones al arrancar
+        condition: service_healthy
+
+volumes:
+  data:
