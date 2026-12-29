@@ -4,6 +4,8 @@ Aplicación web que vigila el precio de productos, guarda su histórico y avisa 
 
 Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
+**[Ver la demo en línea](https://monitor-precios-uwbq.onrender.com)**: pulsa «Entrar con la cuenta de prueba». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
+
 ![Lista de productos vigilados con su precio actual y su objetivo](docs/inicio.png)
 
 ![Detalle de un producto con la gráfica de su precio](docs/detalle.png)
@@ -58,7 +60,7 @@ La configuración se hace con variables de entorno; están todas en [`.env.examp
 
 ## Despliegue
 
-La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que comprueba los precios cada 6 horas y reinicia la cuenta de prueba cada día. Render despliega cada push a `main` cuando la integración continua pasa.
+La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que comprueba los precios cada 6 horas y reinicia la cuenta de prueba cada día. Render despliega desde `main`.
 
 ## Cómo está organizado
 
