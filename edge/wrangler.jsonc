@@ -4,7 +4,7 @@
   "compatibility_date": "2026-12-29",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "precios.pablo-redondo.dev", "custom_domain": true }],
+  "routes": [{ "pattern": "precios.pablo-redondo.dev/*", "zone_name": "pablo-redondo.dev" }],
   "vars": { "ORIGIN": "https://monitor-precios-uwbq.onrender.com" },
   "kv_namespaces": [{ "binding": "COPIES", "id": "3e51eb4c27aa4dc8990be5ea6ecce0c6" }],
   "triggers": { "crons": ["50 5,16 * * *"] },

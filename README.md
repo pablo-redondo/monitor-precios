@@ -6,7 +6,7 @@
 
 Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
-**[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Probar sin registro». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
+**[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Probar sin registro». Si el hosting gratuito estaba apagado, la portada carga igual y entrar en la cuenta puede tardar alrededor de un minuto.
 
 ![Portada, bajo un toldo rojo y blanco: una pegatina roja de −10 % a medio despegar junto a una cama de IKEA de 184 €; debajo está la respuesta](docs/portada.png)
 
@@ -98,11 +98,15 @@ curl -H "Authorization: Bearer mp_..." http://localhost:8000/api/v1/products
 
 La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que cada hora comprueba los productos a los que les toca y deshace los cambios de las visitas en la cuenta de prueba cada día. Render despliega desde `main`.
 
+Render apaga la web a los 15 minutos sin visitas. Delante hay un Worker de Cloudflare ([`edge/`](edge/worker.js)) que mientras tanto enseña una copia de la portada y, en las demás páginas, una espera que continúa sola. Se publica a mano con `npx wrangler deploy` desde `edge/`.
+
 ## Cómo está organizado
 
 ```mermaid
 flowchart LR
-    N[Navegador] --> W[Web y API: FastAPI]
+    N[Navegador] --> E[Worker de Cloudflare]
+    E --> W[Web y API: FastAPI]
+    E --> C2[(Copia de la portada)]
     W --> S[services.py]
     K[Uno o varios workers] --> S
     S --> T[stores.py: tiendas]
@@ -137,6 +141,7 @@ erDiagram
 | `app/static/landing.js` | Une la pegatina, el escaparate y la gráfica de la portada |
 | `app/static/chart.js` | Gráfica en SVG, sin librerías |
 | `app/static/peel.js` | La pegatina que se despega |
+| `edge/worker.js` | Copia de la portada y espera mientras el hosting despierta |
 
 ## Decisiones técnicas
 
@@ -150,6 +155,7 @@ erDiagram
 - **Los envíos se guardan en la misma transacción que el aviso** (patrón *outbox*) y se reintentan hasta cinco veces. No se pierde ninguno por una caída; a cambio, en un caso raro podría llegar repetido.
 - **Las reglas se arman y desarman.** Avisan al empezar a cumplirse y no repiten hasta que dejan de cumplirse. Varias a la vez forman un solo aviso.
 - **HTML del servidor con HTMX en vez de una SPA.** No se duplica lógica ni hay que compilar el frontend. Los formularios funcionan también sin JavaScript.
+- **Una copia de la portada en vez de mantener la web siempre encendida.** Las horas gratuitas del hosting se comparten con otros proyectos, y visitarla cada pocos minutos las gastaría casi todas. Los formularios que llegan con la web apagada se retienen hasta que se pueden entregar.
 - **Precios en céntimos enteros**, para no arrastrar errores de coma flotante.
 - **Seguridad.** Contraseñas con Argon2; de los tokens solo se guarda el hash; CSP sin scripts en línea; cookie `HttpOnly` y `SameSite=Lax`.
 
@@ -159,6 +165,7 @@ erDiagram
 pytest
 ruff check .
 mypy
+node --test edge/*.test.js
 ```
 
 Los tests no usan la red. En cada push, GitHub Actions ejecuta los tests, el linter y el tipado, aplica las migraciones en PostgreSQL y levanta el entorno completo con Docker Compose.
