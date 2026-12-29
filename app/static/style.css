@@ -360,7 +360,6 @@ dialog form { display: flex; flex-wrap: wrap; gap: .7rem; }
 
 /* Entre páginas, la foto viaja de la lista a la ficha. */
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
   ::view-transition { pointer-events: none; }
   ::view-transition-group(*) { animation-duration: .25s; animation-timing-function: var(--ease); }
 }
