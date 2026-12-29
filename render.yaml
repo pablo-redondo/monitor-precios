@@ -1,0 +1,19 @@
+# Despliegue de la demo en Render. La base de datos está en Neon y la comprobación
+# periódica de precios se ejecuta en .github/workflows/demo.yml.
+services:
+  - type: web
+    name: monitor-precios
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /salud
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false # se escribe a mano en el panel de Render

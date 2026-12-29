@@ -56,6 +56,10 @@ python -m app.worker
 
 La configuración se hace con variables de entorno; están todas en [`.env.example`](.env.example). Sin servidor SMTP, los correos se escriben en el log.
 
+## Despliegue
+
+La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que comprueba los precios cada 6 horas y reinicia la cuenta de prueba cada día. Render despliega cada push a `main` cuando la integración continua pasa.
+
 ## Cómo está organizado
 
 ```mermaid
