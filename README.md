@@ -4,7 +4,7 @@ Aplicación web que vigila el precio de productos, guarda su histórico y avisa 
 
 Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
-**[Ver la demo en línea](https://monitor-precios-uwbq.onrender.com)**: pulsa «Entrar con la cuenta de prueba». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
+**[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Entrar con la cuenta de prueba». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
 
 ![Lista de productos vigilados con su precio actual y su objetivo](docs/inicio.png)
 
