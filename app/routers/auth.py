@@ -30,7 +30,7 @@ def log_in(request: Request, user: User) -> RedirectResponse:
     request.session.clear()
     request.session["user_id"] = user.id
     # 303: el navegador pide la página siguiente con GET y recargar no reenvía el formulario.
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse("/panel", status_code=303)
 
 
 @router.get("/registro")
@@ -79,4 +79,4 @@ def login(
 @router.post("/salir")
 def logout(request: Request) -> RedirectResponse:
     request.session.clear()
-    return RedirectResponse("/entrar", status_code=303)
+    return RedirectResponse("/", status_code=303)

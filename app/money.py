@@ -22,3 +22,9 @@ def format_money(cents: int, currency: str) -> str:
     # 1,234.50 -> 1.234,50
     number = number.replace(",", "_").replace(".", ",").replace("_", ".")
     return f"{number} {SYMBOLS.get(currency, currency)}"
+
+
+def price_parts(cents: int) -> tuple[str, str]:
+    """1234.50 -> ("1.234", "50"), para pintar los céntimos en pequeño."""
+    whole, _, decimals = format_money(cents, "").strip().partition(",")
+    return whole, decimals

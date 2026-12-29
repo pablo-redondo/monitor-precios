@@ -1,0 +1,18 @@
+{% set oob = false %}
+{# Va aquí para que se actualice al filtrar: así ordenar conserva el filtro. #}
+<input type="hidden" name="ver" value="{{ ver }}" form="search">
+<nav class="filters" aria-label="Filtrar">
+  {% for key, item in filters.items() %}
+  <a href="/panel?ver={{ key }}&orden={{ orden }}&q={{ q | urlencode }}" hx-get="/panel?ver={{ key }}&orden={{ orden }}&q={{ q | urlencode }}"
+    hx-target="#shelf" hx-push-url="true"{% if ver == key %} aria-current="true"{% endif %}>{{ item[0] }} <span>{{ counts[key] }}</span></a>
+  {% endfor %}
+</nav>
+{% if cards %}
+<div class="shelf">
+  {% for card in cards %}{% include "_tag.html" %}{% endfor %}
+</div>
+{% elif total %}
+<p class="empty">Nada en este estante. <a href="/panel">Ver todos los productos</a></p>
+{% else %}
+<p class="empty">El estante está vacío. Elige un producto de la tienda de prueba o pega una dirección arriba.</p>
+{% endif %}

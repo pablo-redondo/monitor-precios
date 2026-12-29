@@ -4,16 +4,17 @@ Para añadir una tienda: escribe una función que reciba la URL y devuelva un
 ProductInfo, y regístrala en STORES. El resto de la aplicación no cambia.
 """
 
-import random
 import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 import httpx
 from bs4 import BeautifulSoup
 
+from app import demo_store
 from app.money import to_cents
 
 ATTEMPTS = 3
@@ -28,6 +29,7 @@ class ProductInfo:
     name: str
     cents: int
     currency: str
+    list_cents: int | None = None  # precio "antes" que anuncia la tienda
 
 
 def download(url: str) -> bytes:
@@ -61,26 +63,17 @@ def books_store(url: str) -> ProductInfo:
     return parse_books(download(url))
 
 
-DEMO_PRODUCTS = {
-    "teclado": ("Teclado mecánico (demo)", 4500),
-    "raton": ("Ratón inalámbrico (demo)", 1850),
-    "monitor": ("Monitor de 24 pulgadas (demo)", 16000),
-    "auriculares": ("Auriculares (demo)", 6000),
-}
-
-
-def demo_store(url: str) -> ProductInfo:
-    """Tienda inventada: no usa la red y su precio cambia en cada consulta."""
+def demo_store_product(url: str) -> ProductInfo:
     key = urlsplit(url).path.strip("/")
-    if key not in DEMO_PRODUCTS:
-        raise StoreError(f"La tienda demo solo tiene: {', '.join(DEMO_PRODUCTS)}")
-    name, base = DEMO_PRODUCTS[key]
-    return ProductInfo(name, round(base * random.uniform(0.7, 1.1)), "EUR")
+    if key not in demo_store.DEMO_PRODUCTS:
+        raise StoreError(f"La tienda demo solo tiene: {', '.join(demo_store.DEMO_PRODUCTS)}")
+    cents, before = demo_store.price_on(key, datetime.now(UTC).date())
+    return ProductInfo(demo_store.DEMO_PRODUCTS[key].name, cents, "EUR", before)
 
 
 STORES: dict[str, Callable[[str], ProductInfo]] = {
     "books.toscrape.com": books_store,
-    "demo.local": demo_store,
+    demo_store.HOST: demo_store_product,
 }
 
 

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Ajustes · Monitor de precios{% endblock %}
+{% block content %}
+<section class="panel-head"><h1>Ajustes</h1></section>
+{% if is_demo %}<p class="note">Esta es la cuenta de prueba y la comparte todo el mundo, así que sus ajustes están bloqueados. La <a href="/docs">documentación de la API</a> está abierta.</p>{% endif %}
+{% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+<fieldset class="columns"{% if is_demo %} disabled{% endif %}>
+  <form action="/ajustes/canales" method="post" class="stack">
+    <h2>Dónde te avisamos</h2>
+    <label class="switch"><input type="checkbox" name="email" value="true"{% if user.email_alerts %} checked{% endif %}><span><b>Correo</b><small>{{ user.email }}{% if not settings.smtp_host %}. En este servidor el envío está desactivado{% endif %}</small></span></label>
+    <label>Webhook de Discord <small>En tu servidor: Editar canal, Integraciones, Webhooks</small>
+      <input type="url" name="discord" value="{{ user.discord_webhook or '' }}" placeholder="https://discord.com/api/webhooks/…" autocomplete="off">
+    </label>
+    <button>Guardar</button>
+  </form>
+  <div class="stack">
+    <h2>Tokens de la API</h2>
+    {% if new_token %}<div class="note"><p>Cópialo ahora, no se volverá a mostrar:</p><code>{{ new_token }}</code></div>{% endif %}
+    {% if tokens %}<ul class="tokens">{% for t in tokens %}
+      <li><span><b>{{ t.name }}</b><small>{% if t.last_used_at %}Usado el {{ t.last_used_at.strftime("%d/%m/%Y") }}{% else %}Sin usar{% endif %}</small></span>
+      <form action="/ajustes/tokens/{{ t.id }}/eliminar" method="post"><button class="small danger">Revocar</button></form></li>{% endfor %}</ul>{% endif %}
+    <form action="/ajustes/tokens" method="post" class="stack">
+      <label>Nombre del token <input name="name" maxlength="60" placeholder="Mi script" required></label>
+      <button>Crear token</button>
+    </form>
+  </div>
+</fieldset>
+{% if not is_demo %}
+<form class="actions" action="/ajustes/cuenta/eliminar" method="post" data-confirm="¿Eliminar tu cuenta y todos tus productos? No se puede deshacer.">
+  <button class="quiet danger">Eliminar mi cuenta</button>
+</form>
+{% endif %}
+{% endblock %}

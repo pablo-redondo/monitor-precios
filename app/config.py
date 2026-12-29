@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     database_url: str = "sqlite:///./monitor.db"
     secret_key: str = DEV_SECRET
-    check_interval_minutes: int = 60
+    worker_interval_minutes: int = 5  # cada cuánto busca trabajo pendiente
     max_products_per_user: int = 50
     demo_mode: bool = False  # muestra el acceso con un clic a la cuenta de prueba
 

@@ -2,14 +2,14 @@
 {% set registering = mode == "registro" %}
 {% block title %}{{ "Crear cuenta" if registering else "Entrar" }}{% endblock %}
 {% block content %}
-<section class="panel narrow">
+<section class="tag big narrow">
   <h1>{{ "Crear cuenta" if registering else "Entrar" }}</h1>
   {% if settings.demo_mode %}
-  <form action="/entrar" method="post" class="stack demo">
+  <form action="/entrar" method="post" class="demo">
     <input type="hidden" name="email" value="demo@example.com">
     <input type="hidden" name="password" value="demo1234">
     <button>Entrar con la cuenta de prueba</button>
-    <p class="muted">Sin registro. Sus datos son simulados y se reinician cada día. Esta demo no envía correos.</p>
+    <p class="fine">Sin registro y con datos simulados, que se reinician cada día.</p>
   </form>
   {% endif %}
   <form method="post" class="stack">
@@ -21,9 +21,9 @@
       <input type="password" name="password" required
         {% if registering %}minlength="8" autocomplete="new-password"{% else %}autocomplete="current-password"{% endif %}>
     </label>
-    <button>{{ "Crear cuenta" if registering else "Entrar" }}</button>
+    <button class="{{ 'quiet' if settings.demo_mode and not registering }}">{{ "Crear cuenta" if registering else "Entrar" }}</button>
   </form>
-  <p class="muted">
+  <p class="fine">
     {% if registering %}¿Ya tienes cuenta? <a href="/entrar">Entra</a>
     {% else %}¿No tienes cuenta? <a href="/registro">Créala</a>{% endif %}
   </p>

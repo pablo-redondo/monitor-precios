@@ -1,6 +1,6 @@
 import pytest
 
-from app.money import format_money, to_cents
+from app.money import format_money, price_parts, to_cents
 
 
 @pytest.mark.parametrize(
@@ -18,3 +18,4 @@ def test_to_cents_rejects_invalid(text):
 
 def test_format_money():
     assert format_money(123450, "EUR") == "1.234,50 €"
+    assert price_parts(123450) == ("1.234", "50")

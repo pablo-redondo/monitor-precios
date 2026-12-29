@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Avisos · Monitor de precios{% endblock %}
+{% block content %}
+<section class="panel-head"><h1>Avisos</h1>
+{% if unread %}<form action="/avisos/leidos" method="post"><button class="quiet">Marcar como leídos</button></form>{% endif %}</section>
+{% if alerts %}
+<ol class="alerts">
+  {% for a in alerts %}
+  <li{% if not a.read_at %} class="new"{% endif %}>
+    <time datetime="{{ a.created_at.isoformat() }}">{{ a.created_at.strftime("%d/%m/%Y") }}</time>
+    <div><a href="/productos/{{ a.watch_id }}">{{ a.watch.listing.name }}</a><p>{{ a.message }}</p></div>
+    <strong>{{ a.cents | money(a.watch.listing.currency) }}</strong>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}<p class="empty">Aún no hay avisos. Llegarán cuando algún producto cumpla una de tus reglas.</p>{% endif %}
+{% endblock %}

@@ -4,20 +4,37 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Monitor de precios{% endblock %}</title>
+  <meta name="description" content="Guarda lo que cuesta un producto cada día y te dice si la rebaja es real o si antes subieron el precio.">
+  <meta name="theme-color" content="#e4e7ec">
+  <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="preload" href="/static/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/static/style.css">
   <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" type="module"></script>
   {% block head %}{% endblock %}
 </head>
 <body>
+  <a class="skip" href="#main">Saltar al contenido</a>
   <header class="top">
-    <a class="brand" href="/">Monitor de precios</a>
-    {% if user %}
-    <form action="/salir" method="post">
-      <span class="muted email">{{ user.email }}</span>
-      <button class="quiet">Salir</button>
-    </form>
-    {% endif %}
+    <a class="logo sticker" href="{{ '/panel' if user else '/' }}">Monitor de precios</a>
+    <nav aria-label="Principal">
+      {% if user %}
+      <a href="/panel">Productos</a>
+      <a href="/avisos">Avisos {% include "_badge.html" %}</a>
+      <a href="/ajustes">Ajustes</a>
+      <form action="/salir" method="post"><button class="link">Salir</button></form>
+      {% else %}
+      <a href="/entrar">Entrar</a>
+      <a href="/registro">Crear cuenta</a>
+      {% endif %}
+    </nav>
   </header>
-  <main>{% block content %}{% endblock %}</main>
+  <main id="main">{% block content %}{% endblock %}</main>
+  <footer class="foot">
+    <span>Hecho por <a href="https://pablo-redondo.dev">Pablo Redondo</a></span>
+    <span><a href="https://github.com/pablo-redondo/monitor-precios">Código</a> <a href="/docs">API</a></span>
+  </footer>
+  <div id="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

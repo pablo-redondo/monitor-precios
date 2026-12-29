@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_price.html" import price, verdict %}
+{% block head %}<script type="module" src="/static/chart.js"></script>{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>¿De verdad está rebajado?</h1>
+  <div class="hero-side">
+    <p class="lead">Esta app apunta lo que cuesta cada producto día a día y te dice si la rebaja es real o si antes lo subieron.</p>
+    <div class="cta">
+      {% if settings.demo_mode %}
+      <form action="/entrar" method="post"><input type="hidden" name="email" value="demo@example.com"><input type="hidden" name="password" value="demo1234"><button>Probar sin registro</button></form>
+      {% endif %}
+      <a class="button quiet" href="/registro">Crear cuenta</a>
+    </div>
+  </div>
+</section>
+
+<section class="stage loud" aria-labelledby="try">
+  <div class="stage-head"><h2 id="try">¿A cuánto lo comprarías?</h2><p>Teclado mecánico, últimos 120 días. Arrastra la pegatina.</p></div>
+  <div class="chart" data-url="/demo/teclado.json" data-target="7600"></div>
+  <p class="legend">Días en que la tienda lo anunciaba rebajado</p>
+  <p class="backtest" aria-live="polite"></p>
+</section>
+
+<section class="guess">
+  <h2>Tres rebajas. Solo una es de verdad.</h2>
+  <p class="lead">Levanta la pegatina de la que creas que es buena.</p>
+  <div class="shelf three">
+    {% for e in examples %}{% set i = e.insight %}
+    <article class="tag guess-tag">
+      <h3>{{ e.product.name }}</h3>
+      <div class="tag-price">{{ price(i.current, "EUR") }}<s>{{ e.before | money("EUR") }}</s></div>
+      <button type="button" class="sticker peel" aria-expanded="false" aria-controls="answer-{{ e.key }}">−{{ i.sale.claimed | percent }}</button>
+      <div class="answer" id="answer-{{ e.key }}">
+        {{ verdict(i.sale) }}
+        <p>{% if i.sale.kind == "real" %}En el mes anterior no bajó de {{ i.sale.reference_cents | money("EUR") }}. El descuento de verdad es del {{ i.sale.real | percent }}.
+        {% elif i.sale.kind == "inflada" %}En el mes anterior ya costaba {{ i.sale.reference_cents | money("EUR") }}. Lo subieron para poder rebajarlo.
+        {% else %}En el mes anterior costó {{ i.sale.reference_cents | money("EUR") }}. Baja, pero un {{ i.sale.real | percent }}, no un {{ i.sale.claimed | percent }}.{% endif %}</p>
+      </div>
+      {{ sparkline(e.spark) }}
+    </article>
+    {% endfor %}
+  </div>
+  <p class="fine">Productos y precios inventados. La comparación usa el precio más bajo de los 30 días anteriores, la referencia que marca la Directiva Ómnibus europea.</p>
+</section>
+
+<section class="inside">
+  <div>
+    <h2>Lo que pasa en la trastienda</h2>
+    <p class="lead">Python, FastAPI y PostgreSQL. Sin framework de JavaScript.</p>
+    <a class="button" href="https://github.com/pablo-redondo/monitor-precios">Ver el código</a>
+  </div>
+  <dl class="receipt long">
+    <div><dt>Una consulta por producto<small>Aunque lo vigilen cien personas</small></dt><dd>1 ×</dd></div>
+    <div><dt>Ritmo según lo que se mueva<small>Lo inestable se mira más a menudo</small></dt><dd>2–12 h</dd></div>
+    <div><dt>Workers en paralelo<small>Se reparten el trabajo con SKIP LOCKED</small></dt><dd>N ×</dd></div>
+    <div><dt>Envíos con reintentos<small>El aviso se guarda junto con el precio y no se pierde</small></dt><dd>5 ×</dd></div>
+    <div><dt>API con tokens<small>Solo se guarda su hash</small></dt><dd><a href="/docs">/docs</a></dd></div>
+    <div class="total"><dt>Total</dt><dd>0,00 €</dd></div>
+  </dl>
+</section>
+{% endblock %}

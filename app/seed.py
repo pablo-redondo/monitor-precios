@@ -1,48 +1,27 @@
-"""Crea la cuenta de prueba con un histórico SIMULADO.
+"""Prepara la cuenta de prueba con un histórico SIMULADO.
 
 python -m app.seed           # la crea si no existe
-python -m app.seed --reset   # además, deja sus productos como al principio
+python -m app.seed --reset   # además, la deja como al principio
 """
 
 import argparse
-import random
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, insert, select
 from sqlalchemy.orm import Session
 
+from app.analytics import analyze, percentile
 from app.db import SessionLocal
-from app.models import PricePoint, Product, User, now
+from app.demo_store import DEMO_PRODUCTS, HOST, history
+from app.models import AlertRule, Listing, PricePoint, User, Watch, now
+from app.rules import RULES
 from app.security import password_hash
-from app.stores import DEMO_PRODUCTS
+from app.services import check_interval, evaluate_rules
 
 EMAIL = "demo@example.com"
 PASSWORD = "demo1234"
-DAYS = 30
-
-
-def demo_products() -> list[Product]:
-    products = []
-    for key, (name, base) in DEMO_PRODUCTS.items():
-        price, points = base, []
-        for day in range(DAYS, -1, -1):
-            # El precio se mueve poco cada día, entre el 70 % y el 110 % del original.
-            price = round(price * random.uniform(0.95, 1.05))
-            price = min(max(price, round(base * 0.7)), round(base * 1.1))
-            points.append(PricePoint(cents=price, checked_at=now() - timedelta(days=day)))
-        target = round(base * 0.85)
-        products.append(
-            Product(
-                url=f"https://demo.local/{key}",
-                name=name,
-                currency="EUR",
-                current_cents=price,
-                target_cents=target,
-                alerted=price <= target,
-                prices=points,
-            )
-        )
-    return products
+DAYS = 200
+REPLAY_DAYS = 45  # días que se repasan para generar los avisos
 
 
 def seed(db: Session, reset: bool = False) -> str:
@@ -52,17 +31,61 @@ def seed(db: Session, reset: bool = False) -> str:
     if user is None:
         user = User(email=EMAIL, password_hash=password_hash.hash(PASSWORD))
         db.add(user)
-    # Primero se borran los antiguos: la misma URL no puede estar dos veces.
-    user.products.clear()
+    # La cuenta se conserva, así quien esté dentro no pierde la sesión.
+    user.watches.clear()
     db.flush()
-    user.products.extend(demo_products())
+
+    today = now().date()
+    for key, product in DEMO_PRODUCTS.items():
+        points = [p for p in history(key, today, DAYS) if p.checked_at <= now()]
+        last = points[-1]
+        url = f"https://{HOST}/{key}"
+        listing = db.scalar(select(Listing).where(Listing.url == url))
+        if listing is None:
+            listing = Listing(url=url, name=product.name, currency="EUR", current_cents=0)
+            db.add(listing)
+        listing.name = product.name
+        listing.current_cents, listing.list_cents = last.cents, last.list_cents
+        listing.last_checked_at, listing.last_error, listing.failures = now(), None, 0
+        volatility = analyze(points, today).volatility
+        listing.next_check_at = now() + check_interval(volatility)
+        db.flush()
+
+        db.execute(delete(PricePoint).where(PricePoint.listing_id == listing.id))
+        rows = [
+            {
+                "listing_id": listing.id,
+                "cents": p.cents,
+                "list_cents": p.list_cents,
+                "checked_at": p.checked_at,
+            }
+            for p in points
+        ]
+        db.execute(insert(PricePoint), rows)
+
+        # Objetivos creíbles: un poco por encima de sus rebajas, o por debajo de lo habitual.
+        recent = [p.cents for p in points[-90:]]
+        cheap, usual = percentile(recent, 5), percentile(recent, 50)
+        target = -(-cheap // 500) * 500 if cheap < usual * 0.93 else int(usual * 0.93) // 500 * 500
+        watch = Watch(user=user, listing=listing, target_cents=target)
+        watch.rules = [AlertRule(kind=kind) for kind in RULES]
+        db.add(watch)
+        db.flush()
+        # Repasa los últimos días como si el worker hubiera estado funcionando.
+        for end in range(len(points) - REPLAY_DAYS, len(points) + 1):
+            when = points[end - 1].checked_at
+            alert = evaluate_rules(db, watch, analyze(points[:end], when.date()), deliver=False)
+            if alert:
+                alert.created_at = when
+                # Los antiguos aparecen ya leídos.
+                alert.read_at = when if when < now() - timedelta(days=4) else None
     db.commit()
     return f"Listo. Entra con {EMAIL} / {PASSWORD}"
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Crea la cuenta de prueba")
-    parser.add_argument("--reset", action="store_true", help="restaura sus productos")
+    parser = argparse.ArgumentParser(description="Prepara la cuenta de prueba")
+    parser.add_argument("--reset", action="store_true", help="la deja como al principio")
     args = parser.parse_args()
     with SessionLocal() as db:
         print(seed(db, args.reset))

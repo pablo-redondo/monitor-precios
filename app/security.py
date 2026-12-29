@@ -21,9 +21,17 @@ class NotLoggedIn(Exception):
     pass
 
 
-def current_user(request: Request, db: DB) -> User:
+def session_user(request: Request, db: Session) -> User | None:
     user_id = request.session.get("user_id")
-    user = db.get(User, user_id) if user_id is not None else None
+    return db.get(User, user_id) if user_id is not None else None
+
+
+def is_logged_in(request: Request, db: Session) -> bool:
+    return session_user(request, db) is not None
+
+
+def current_user(request: Request, db: DB) -> User:
+    user = session_user(request, db)
     if user is None:
         raise NotLoggedIn
     return user

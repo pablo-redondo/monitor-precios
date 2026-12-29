@@ -1,4 +1,6 @@
-"""Proceso aparte que comprueba los precios cada cierto tiempo.
+"""Proceso aparte que comprueba los precios pendientes y envía los avisos.
+
+Puede haber varios a la vez: se reparten el trabajo (ver services.claim_due).
 
 python -m app.worker          # se queda funcionando
 python -m app.worker --once   # una sola pasada (útil con cron)
@@ -10,15 +12,16 @@ import time
 
 from app.config import settings
 from app.db import SessionLocal
-from app.services import check_all
+from app.services import check_due, deliver_pending
 
 log = logging.getLogger(__name__)
 
 
 def run_once() -> None:
     with SessionLocal() as db:
-        total = check_all(db)
-    log.info("Productos comprobados: %s", total)
+        checked = check_due(db)
+        sent = deliver_pending(db)
+    log.info("Productos comprobados: %s. Avisos enviados: %s", checked, sent)
 
 
 def main() -> None:
@@ -36,7 +39,7 @@ def main() -> None:
         except Exception:
             # Por ejemplo, la base de datos se está reiniciando: lo intentamos en la próxima.
             log.exception("La pasada ha fallado")
-        time.sleep(settings.check_interval_minutes * 60)
+        time.sleep(settings.worker_interval_minutes * 60)
 
 
 if __name__ == "__main__":

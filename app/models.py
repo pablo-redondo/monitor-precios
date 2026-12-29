@@ -1,5 +1,13 @@
 """Tablas de la base de datos.
 
+    User ──< Watch >── Listing ──< PricePoint
+               │
+               ├──< AlertRule
+               └──< Alert ──< Delivery
+
+Un Listing es la página de una tienda y se comparte: si cien personas vigilan la misma
+URL, se consulta una sola vez. Lo personal (objetivo, reglas y avisos) cuelga de Watch.
+
 Los precios se guardan en céntimos (enteros) porque los decimales en coma flotante
 no son exactos: en Python, igual que en JavaScript, 0.1 + 0.2 != 0.3.
 """
@@ -36,48 +44,128 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(254), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    email_alerts: Mapped[bool] = mapped_column(default=True)
+    discord_webhook: Mapped[str | None] = mapped_column(String(300), default=None)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
-    products: Mapped[list["Product"]] = relationship(
+    watches: Mapped[list["Watch"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    tokens: Mapped[list["ApiToken"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 
 
-class Product(Base):
-    __tablename__ = "products"
-    __table_args__ = (UniqueConstraint("user_id", "url", name="uq_products_user_url"),)
+class Listing(Base):
+    __tablename__ = "listings"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    url: Mapped[str] = mapped_column(String(500))
+    url: Mapped[str] = mapped_column(String(500), unique=True)
     name: Mapped[str] = mapped_column(String(300))
     currency: Mapped[str] = mapped_column(String(3))
     current_cents: Mapped[int]
-    target_cents: Mapped[int]
-    # True cuando ya se avisó de esta bajada: evita mandar un correo en cada comprobación.
-    alerted: Mapped[bool] = mapped_column(default=False)
+    # Precio "antes" que anuncia la tienda, tachado. None si no dice que esté rebajado.
+    list_cents: Mapped[int | None] = mapped_column(default=None)
     last_checked_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    next_check_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now, index=True)
+    failures: Mapped[int] = mapped_column(default=0)
     last_error: Mapped[str | None] = mapped_column(String(300), default=None)
 
-    user: Mapped[User] = relationship(back_populates="products")
+    watches: Mapped[list["Watch"]] = relationship(back_populates="listing")
     prices: Mapped[list["PricePoint"]] = relationship(
-        back_populates="product",
+        back_populates="listing",
         cascade="all, delete-orphan",
-        order_by="PricePoint.checked_at",
+        order_by="PricePoint.checked_at, PricePoint.id",
     )
-
-    @property
-    def on_target(self) -> bool:
-        return self.current_cents <= self.target_cents
 
 
 class PricePoint(Base):
-    __tablename__ = "price_points"
-    __table_args__ = (Index("ix_price_points_product_date", "product_id", "checked_at"),)
+    __tablename__ = "price_history"
+    __table_args__ = (Index("ix_price_history_listing_date", "listing_id", "checked_at"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"))
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id"))
     cents: Mapped[int]
+    list_cents: Mapped[int | None] = mapped_column(default=None)
     checked_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
 
-    product: Mapped[Product] = relationship(back_populates="prices")
+    listing: Mapped[Listing] = relationship(back_populates="prices")
+
+
+class Watch(Base):
+    __tablename__ = "watches"
+    __table_args__ = (UniqueConstraint("user_id", "listing_id", name="uq_watches_user_listing"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    listing_id: Mapped[int] = mapped_column(ForeignKey("listings.id"), index=True)
+    target_cents: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+    user: Mapped[User] = relationship(back_populates="watches")
+    listing: Mapped[Listing] = relationship(back_populates="watches")
+    rules: Mapped[list["AlertRule"]] = relationship(
+        back_populates="watch", cascade="all, delete-orphan", order_by="AlertRule.id"
+    )
+    alerts: Mapped[list["Alert"]] = relationship(
+        back_populates="watch", cascade="all, delete-orphan"
+    )
+
+
+class AlertRule(Base):
+    __tablename__ = "alert_rules"
+    __table_args__ = (UniqueConstraint("watch_id", "kind", name="uq_alert_rules_watch_kind"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    watch_id: Mapped[int] = mapped_column(ForeignKey("watches.id"))
+    kind: Mapped[str] = mapped_column(String(20))
+    # Una regla se "dispara" una vez y no vuelve a hacerlo hasta que deja de cumplirse.
+    armed: Mapped[bool] = mapped_column(default=True)
+
+    watch: Mapped[Watch] = relationship(back_populates="rules")
+
+
+class Alert(Base):
+    __tablename__ = "alerts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    watch_id: Mapped[int] = mapped_column(ForeignKey("watches.id"), index=True)
+    kind: Mapped[str] = mapped_column(String(20))
+    message: Mapped[str] = mapped_column(String(300))
+    cents: Mapped[int]
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    read_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+    watch: Mapped[Watch] = relationship(back_populates="alerts")
+    deliveries: Mapped[list["Delivery"]] = relationship(
+        back_populates="alert", cascade="all, delete-orphan"
+    )
+
+
+class Delivery(Base):
+    """Un envío pendiente de un aviso por un canal (patrón "transactional outbox")."""
+
+    __tablename__ = "deliveries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    alert_id: Mapped[int] = mapped_column(ForeignKey("alerts.id"), index=True)
+    channel: Mapped[str] = mapped_column(String(20))
+    status: Mapped[str] = mapped_column(String(10), default="pending")  # pending, sent, failed
+    attempts: Mapped[int] = mapped_column(default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+
+    alert: Mapped[Alert] = relationship(back_populates="deliveries")
+
+
+class ApiToken(Base):
+    __tablename__ = "api_tokens"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    name: Mapped[str] = mapped_column(String(60))
+    # Solo guardamos el hash: si se filtrara la base de datos, los tokens no servirían.
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=now)
+    last_used_at: Mapped[datetime | None] = mapped_column(UTCDateTime, default=None)
+
+    user: Mapped[User] = relationship(back_populates="tokens")

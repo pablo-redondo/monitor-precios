@@ -1,78 +1,165 @@
+from datetime import timedelta
+
 import pytest
 
-from app import mailer, services
-from app.models import Product, User
+from app import channels, services
+from app.channels import DeliveryError
+from app.models import Alert, Delivery, Listing, PricePoint, User, Watch, now
 from app.stores import StoreError
-from tests.conftest import URL
+from tests.conftest import OTHER_URL, URL
 
 
-@pytest.fixture
-def emails(monkeypatch):
-    sent = []
-    monkeypatch.setattr(mailer, "send_price_alert", lambda p: sent.append(p.current_cents))
-    return sent
+def alerts(db):
+    return [a.cents for a in db.query(Alert).order_by(Alert.id)]
 
 
-@pytest.fixture
-def user(db):
-    user = User(email="ana@example.com", password_hash="x")
-    db.add(user)
+def make_due(db):
+    db.query(Listing).update({"next_check_at": now() - timedelta(minutes=1)})
     db.commit()
-    return user
 
 
-def test_alerts_once_per_drop(db, user, store, emails):
-    product = services.add_product(db, user, URL, 4000)
+def add_history(db, listing, days, cents):
+    for ago in range(days, 0, -1):
+        when = now() - timedelta(days=ago)
+        db.add(PricePoint(listing_id=listing.id, cents=cents, checked_at=when))
+    db.commit()
+
+
+def test_alerts_once_per_drop(db, user, store):
+    watch = services.add_watch(db, user, URL, 4000)
     for store.cents in (4200, 3900, 3800, 4100, 3700):
-        services.check_product(db, product)
+        services.check_listing(db, watch.listing)
     # Avisa en 3900, no repite en 3800, y vuelve a avisar en 3700 porque antes subió.
-    assert emails == [3900, 3700]
-    assert [p.cents for p in product.prices] == [4500, 4200, 3900, 3800, 4100, 3700]
+    assert alerts(db) == [3900, 3700]
 
 
-def test_retries_alert_if_email_fails(db, user, store, monkeypatch, emails):
-    product = services.add_product(db, user, URL, 4000)
-    store.cents = 3900
-
-    def broken(product):
-        raise OSError("sin conexión")
-
-    with monkeypatch.context() as patch:
-        patch.setattr(mailer, "send_price_alert", broken)
-        services.check_product(db, product)
-    assert not product.alerted
-
-    services.check_product(db, product)
-    assert emails == [3900]
+def test_several_rules_make_a_single_alert(db, user, store):
+    watch = services.add_watch(db, user, URL, 4000)
+    add_history(db, watch.listing, 40, 4500)
+    store.cents, store.list_cents = 3000, 4500
+    services.check_listing(db, watch.listing)
+    (alert,) = db.query(Alert)
+    for text in ("tu objetivo", "Mínimo histórico", "Ha caído un 33 %", "Rebaja real del 33 %"):
+        assert text in alert.message
 
 
-def test_store_error_keeps_last_price(db, user, store):
-    product = services.add_product(db, user, URL, 4000)
+def test_listing_is_shared_and_fetched_once(db, user, store):
+    luis = User(email="luis@example.com", password_hash="x")
+    first = services.add_watch(db, user, URL, 4000)
+    second = services.add_watch(db, luis, URL, 3000)
+    assert first.listing_id == second.listing_id
+    assert store.calls == 1
+
+    store.cents = 3500
+    make_due(db)
+    assert services.check_due(db) == 1
+    assert store.calls == 2
+    assert [a.watch_id for a in db.query(Alert)] == [first.id]  # 3500 no llega a 3000
+
+
+def test_unwatched_listings_are_not_checked(db, user, store):
+    watch = services.add_watch(db, user, URL, 4000)
+    db.delete(watch)
+    db.commit()
+    make_due(db)
+    assert services.check_due(db) == 0
+    assert db.query(PricePoint).count() == 1  # pero el histórico se conserva
+
+
+def test_failed_checks_back_off_and_recover(db, user, store):
+    watch = services.add_watch(db, user, URL, 4000)
+    listing = watch.listing
     store.error = StoreError("caída")
-    services.check_product(db, product)
-    assert product.last_error == "caída"
-    assert product.current_cents == 4500
-    assert len(product.prices) == 1
+    waits = []
+    for _ in range(8):
+        services.check_listing(db, listing)
+        waits.append(round((listing.next_check_at - now()).total_seconds() / 3600))
+    assert waits == [1, 2, 4, 8, 16, 32, 48, 48]
+    assert (listing.last_error, listing.current_cents) == ("caída", 4500)
+
+    store.error = None
+    services.check_listing(db, listing)
+    assert (listing.failures, listing.last_error) == (0, None)
 
 
-def test_check_all_continues_after_unexpected_error(db, user, store, monkeypatch):
-    services.add_product(db, user, URL, 4000)
-    second = services.add_product(db, user, "https://demo.local/raton", 4000)
-    original = services.check_product
+def test_volatile_prices_are_checked_more_often():
+    hours = [services.check_interval(v).total_seconds() / 3600 for v in (0, 5, 20)]
+    assert hours == [12, 6, 2]
 
-    def fail_first(db, product):
-        if product.id != second.id:
+
+def test_check_due_continues_after_unexpected_error(db, user, store, monkeypatch):
+    services.add_watch(db, user, URL, 4000)
+    second = services.add_watch(db, user, OTHER_URL, 4000)
+    make_due(db)
+    original = services.check_listing
+
+    def fail_first(db, listing):
+        if listing.id != second.listing_id:
             raise RuntimeError("inesperado")
-        original(db, product)
+        original(db, listing)
 
-    monkeypatch.setattr(services, "check_product", fail_first)
-    assert services.check_all(db) == 2
-    assert len(second.prices) == 2
+    monkeypatch.setattr(services, "check_listing", fail_first)
+    assert services.check_due(db) == 2
+    assert db.query(PricePoint).filter_by(listing_id=second.listing_id).count() == 2
 
 
-def test_product_limit(db, user, store, monkeypatch):
+def test_delivery_retries_and_gives_up(db, user, store, monkeypatch):
+    watch = services.add_watch(db, user, URL, 4000)
+    store.cents = 3900
+    services.check_listing(db, watch.listing)
+
+    def broken(alert):
+        raise DeliveryError("sin conexión")
+
+    monkeypatch.setitem(channels.CHANNELS, "email", broken)
+    delivery = db.query(Delivery).one()
+    services.deliver_pending(db)
+    assert (delivery.status, delivery.attempts) == ("pending", 1)
+    assert services.deliver_pending(db) == 0 and delivery.attempts == 1  # aún no toca
+
+    for _ in range(4):
+        delivery.next_attempt_at = now()
+        services.deliver_pending(db)
+    assert (delivery.status, delivery.attempts) == ("failed", 5)
+
+
+def test_delivery_is_sent_once(db, user, store, monkeypatch):
+    sent = []
+    monkeypatch.setitem(channels.CHANNELS, "email", lambda alert: sent.append(alert.cents))
+    monkeypatch.setitem(channels.CHANNELS, "discord", lambda alert: sent.append("discord"))
+    user.discord_webhook = "https://discord.com/api/webhooks/1/abc"
+    watch = services.add_watch(db, user, URL, 4000)
+    store.cents = 3900
+    services.check_listing(db, watch.listing)
+    assert services.deliver_pending(db) == 2
+    assert services.deliver_pending(db) == 0
+    assert sent == [3900, "discord"]
+
+
+def test_set_target_alerts_only_when_it_starts_to_be_met(db, user, store):
+    watch = services.add_watch(db, user, URL, 4000)
+    assert services.set_target(db, watch, 4600)
+    assert services.set_target(db, watch, 4700) is None
+    assert services.set_target(db, watch, 4000) is None
+    assert services.set_target(db, watch, 4600)
+    assert db.query(Delivery).count() == 0  # está mirando la web: no hace falta un correo
+
+
+def test_adding_something_already_cheap_does_not_alert(db, user, store):
+    watch = services.add_watch(db, user, URL, 5000)
+    services.check_listing(db, watch.listing)
+    assert alerts(db) == []
+
+
+def test_suggested_target(db, user, store):
+    assert services.add_watch(db, user, URL, None).target_cents == 4050  # un 10 % menos
+
+
+def test_limit_and_duplicates(db, user, store, monkeypatch):
+    services.add_watch(db, user, URL, 4000)
+    with pytest.raises(StoreError, match="Ya estás vigilando"):
+        services.add_watch(db, user, URL, 4000)
     monkeypatch.setattr(services.settings, "max_products_per_user", 1)
-    services.add_product(db, user, URL, 4000)
     with pytest.raises(StoreError, match="límite"):
-        services.add_product(db, user, "https://demo.local/raton", 4000)
-    assert db.query(Product).count() == 1
+        services.add_watch(db, user, OTHER_URL, 4000)
+    assert db.query(Watch).count() == 1

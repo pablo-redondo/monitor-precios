@@ -1,7 +1,7 @@
-// Gráfica de precios en SVG, sin librerías. Los datos llegan de la API JSON.
-const box = document.querySelector("#chart");
-const HEIGHT = 280;
-const MARGIN = { top: 24, right: 16, bottom: 28, left: 64 };
+// Gráfica de precios en SVG, sin librerías. El objetivo se elige arrastrando una pegatina,
+// y al moverla se ve qué días lo habrías conseguido.
+const HEIGHT_PAD = { top: 26, bottom: 30, left: 58 };
+const DAY = 86400;
 
 function svg(tag, attributes = {}, text = "") {
   const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
@@ -10,7 +10,7 @@ function svg(tag, attributes = {}, text = "") {
   return node;
 }
 
-// Elige marcas "redondas" (1, 2 o 5 por una potencia de 10) para el eje vertical.
+// Marcas redondas (1, 2 o 5 por una potencia de 10) para el eje vertical.
 function niceTicks(min, max) {
   const rough = (max - min) / 4;
   const power = 10 ** Math.floor(Math.log10(rough));
@@ -20,132 +20,263 @@ function niceTicks(min, max) {
   return ticks;
 }
 
-function draw(data) {
-  const money = new Intl.NumberFormat("es-ES", { style: "currency", currency: data.currency });
-  const day = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
-  const full = new Intl.DateTimeFormat("es-ES", { dateStyle: "medium", timeStyle: "short" });
-  const points = data.prices.map((p) => ({ date: new Date(p.checked_at), value: p.cents / 100 }));
-  const target = data.target_cents / 100;
-
-  const width = box.clientWidth;
-  const right = width - MARGIN.right;
-  const bottom = HEIGHT - MARGIN.bottom;
-  const values = [...points.map((p) => p.value), target];
-  const low = Math.min(...values);
-  const high = Math.max(...values);
-  const pad = Math.max((high - low) * 0.1, high * 0.02);
-  const ticks = niceTicks(Math.max(0, low - pad), high + pad);
-  const [bottomValue, topValue] = [ticks[0], ticks.at(-1)];
-
-  const start = points[0].date.getTime();
-  const span = points.at(-1).date.getTime() - start;
-  const x = (p) =>
-    span ? MARGIN.left + ((p.date - start) / span) * (right - MARGIN.left) : (MARGIN.left + right) / 2;
-  const y = (value) =>
-    bottom - ((value - bottomValue) / (topValue - bottomValue)) * (bottom - MARGIN.top);
-
-  const root = svg("svg", {
-    height: HEIGHT,
-    viewBox: `0 0 ${width} ${HEIGHT}`,
-    role: "img",
-    tabindex: 0,
-    "aria-label": `Precio de ${data.name}. Usa las flechas para recorrer los datos.`,
-  });
-  for (const tick of ticks) {
-    root.append(svg("line", { class: "grid", x1: MARGIN.left, x2: right, y1: y(tick), y2: y(tick) }));
-    root.append(svg("text", { x: MARGIN.left - 8, y: y(tick) + 4, "text-anchor": "end" }, money.format(tick)));
+// ¿Qué habría pasado con este objetivo? Cuenta las veces que el precio llegó a él.
+export function backtest(points, target) {
+  let times = 0;
+  let below = false;
+  for (const [, cents] of points) {
+    if (cents <= target && !below) times++;
+    below = cents <= target;
   }
-  const first = day.format(points[0].date);
-  const last = day.format(points.at(-1).date);
-  if (first === last) {
-    root.append(svg("text", { x: (MARGIN.left + right) / 2, y: HEIGHT - 6, "text-anchor": "middle" }, last));
-  } else {
-    root.append(svg("text", { x: MARGIN.left, y: HEIGHT - 6 }, first));
-    root.append(svg("text", { x: right, y: HEIGHT - 6, "text-anchor": "end" }, last));
-  }
-
-  root.append(svg("line", { class: "target", x1: MARGIN.left, x2: right, y1: y(target), y2: y(target) }));
-  root.append(svg("polyline", { class: "line", points: points.map((p) => `${x(p)},${y(p.value)}`).join(" ") }));
-  // Halo del color del fondo para que el texto se lea aunque la línea pase por detrás.
-  root.append(
-    svg(
-      "text",
-      { x: MARGIN.left + 4, y: y(target) - 6, style: "paint-order:stroke;stroke:var(--surface);stroke-width:4px" },
-      `Objetivo: ${money.format(target)}`,
-    ),
-  );
-  const cross = svg("line", { class: "cross", y1: MARGIN.top, y2: bottom, visibility: "hidden" });
-  const dot = svg("circle", { class: "dot", r: 5 });
-  root.append(cross, dot);
-
-  const tooltip = document.createElement("div");
-  tooltip.className = "tooltip";
-  tooltip.hidden = true;
-  let selected = points.length - 1;
-
-  function moveDot(point) {
-    dot.setAttribute("cx", x(point));
-    dot.setAttribute("cy", y(point.value));
-  }
-  function show(index) {
-    selected = Math.min(Math.max(index, 0), points.length - 1);
-    const point = points[selected];
-    moveDot(point);
-    cross.setAttribute("x1", x(point));
-    cross.setAttribute("x2", x(point));
-    cross.setAttribute("visibility", "visible");
-    const value = document.createElement("strong");
-    value.textContent = money.format(point.value);
-    const lines = [full.format(point.date), `Objetivo: ${money.format(target)}`].map((text) => {
-      const line = document.createElement("span");
-      line.textContent = text;
-      return line;
-    });
-    tooltip.replaceChildren(value, ...lines);
-    tooltip.hidden = false;
-    const left = x(point) + 12;
-    const fits = left + tooltip.offsetWidth <= width;
-    tooltip.style.left = `${fits ? left : Math.max(0, x(point) - 12 - tooltip.offsetWidth)}px`;
-  }
-  function hide() {
-    tooltip.hidden = true;
-    cross.setAttribute("visibility", "hidden");
-    selected = points.length - 1;
-    moveDot(points[selected]);
-  }
-
-  root.addEventListener("pointermove", (event) => {
-    const mouse = event.clientX - root.getBoundingClientRect().left;
-    let nearest = 0;
-    points.forEach((p, i) => {
-      if (Math.abs(x(p) - mouse) < Math.abs(x(points[nearest]) - mouse)) nearest = i;
-    });
-    show(nearest);
-  });
-  root.addEventListener("pointerleave", hide);
-  root.addEventListener("focus", () => show(selected));
-  root.addEventListener("blur", hide);
-  root.addEventListener("keydown", (event) => {
-    const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (!step) return;
-    event.preventDefault();
-    show(selected + step);
-  });
-
-  moveDot(points[selected]);
-  box.replaceChildren(root, tooltip);
+  return times;
 }
 
-try {
-  const response = await fetch(box.dataset.url);
-  if (!response.ok) throw new Error(`Error ${response.status}`);
-  const data = await response.json();
-  let lastWidth = 0;
-  new ResizeObserver(() => {
-    if (box.clientWidth === lastWidth) return;
-    lastWidth = box.clientWidth;
-    draw(data);
-  }).observe(box);
-} catch {
-  box.textContent = "No se pudo cargar la gráfica. Los datos están en la tabla de abajo.";
+class PriceChart {
+  constructor(box, data) {
+    this.box = box;
+    this.stage = box.closest(".stage");
+    this.all = data.points;
+    this.name = data.name;
+    this.target = Number(box.dataset.target);
+    this.form = this.stage.querySelector(".target-form");
+    this.money = new Intl.NumberFormat("es-ES", { style: "currency", currency: data.currency });
+    this.round = new Intl.NumberFormat("es-ES", {
+      style: "currency", currency: data.currency, maximumFractionDigits: 0,
+    });
+    this.day = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
+    this.svg = svg("svg", { role: "img" });
+    this.handle = document.createElement("div");
+    this.handle.className = "handle sticker";
+    Object.assign(this.handle, { tabIndex: 0, role: "slider" });
+    this.handle.setAttribute("aria-label", "Precio objetivo");
+    this.handle.setAttribute("aria-orientation", "vertical");
+    this.ring = document.createElement("div"); // la máscara de la pegatina recorta el foco
+    this.ring.className = "handle-ring";
+    this.tip = document.createElement("div");
+    this.tip.className = "tip";
+    this.tip.hidden = true;
+    box.replaceChildren(this.svg, this.handle, this.ring, this.tip);
+    this.setRange(this.form ? 90 : 365);
+    this.listen();
+  }
+
+  setRange(days) {
+    const end = this.all.at(-1)[0];
+    this.points = this.all.filter(([time]) => time >= end - days * DAY);
+    this.days = Math.max(1, Math.round((end - this.points[0][0]) / DAY));
+    const prices = this.points.map((p) => p[1]);
+    const low = Math.min(...prices);
+    const high = Math.max(...prices);
+    const pad = Math.max((high - low) * 0.18, high * 0.06);
+    this.ticks = niceTicks(Math.max(0, low - pad), high + pad / 2);
+    this.min = this.ticks[0];
+    this.max = this.ticks.at(-1);
+    this.draw();
+  }
+
+  draw() {
+    const { clientWidth: width, clientHeight: height } = this.box;
+    if (!width) return;
+    this.height = height;
+    this.bottom = height - HEIGHT_PAD.bottom;
+    // Deja sitio a la pegatina para que no tape el precio de hoy.
+    this.handle.textContent = this.money.format(this.max / 100);
+    this.right = width - this.handle.offsetWidth - 8;
+    this.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+    this.svg.setAttribute("aria-label", `Precio de ${this.name} en los últimos ${this.days} días`);
+
+    const start = this.points[0][0];
+    const span = Math.max(this.points.at(-1)[0] - start, DAY);
+    this.x = (time) => HEIGHT_PAD.left + ((time - start) / span) * (this.right - HEIGHT_PAD.left);
+    this.y = (cents) =>
+      this.bottom - ((cents - this.min) / (this.max - this.min)) * (this.bottom - HEIGHT_PAD.top);
+
+    const nodes = [];
+    const sales = this.sales();
+    this.stage.querySelector(".legend").hidden = !sales.length;
+    for (const [from, to] of sales) {
+      nodes.push(svg("rect", { class: "sale", x: this.x(from), width: Math.max(this.x(to) - this.x(from), 4), y: HEIGHT_PAD.top, height: this.bottom - HEIGHT_PAD.top }));
+    }
+    for (const tick of this.ticks) {
+      nodes.push(svg("line", { class: "grid", x1: HEIGHT_PAD.left, x2: this.right, y1: this.y(tick), y2: this.y(tick) }));
+      const label = (this.ticks[1] - this.ticks[0]) % 100 ? this.money : this.round;
+      nodes.push(svg("text", { x: HEIGHT_PAD.left - 10, y: this.y(tick) + 5, "text-anchor": "end" }, label.format(tick / 100)));
+    }
+    nodes.push(svg("text", { x: HEIGHT_PAD.left, y: height - 6 }, this.day.format(start * 1000)));
+    nodes.push(svg("text", { x: this.right, y: height - 6, "text-anchor": "end" }, "Hoy"));
+    this.hit = svg("path", { class: "hit" });
+    this.aim = svg("line", { class: "aim", x1: HEIGHT_PAD.left, x2: width - 20 });
+    this.cross = svg("line", { class: "cross", y1: HEIGHT_PAD.top, y2: this.bottom, visibility: "hidden" });
+    this.dot = svg("circle", { class: "dot", r: 5 });
+    nodes.push(this.hit, svg("path", { class: "line", d: this.steps((cents) => this.y(cents)) }), this.aim, this.cross, this.dot);
+    this.svg.replaceChildren(...nodes);
+    this.leave();
+    this.update();
+  }
+
+  // Tramos en los que la tienda anunciaba un precio "antes".
+  sales() {
+    const result = [];
+    this.points.forEach(([time, , list], i) => {
+      if (!list) return;
+      const next = this.points[i + 1]?.[0] ?? time;
+      if (i && this.points[i - 1][2]) result.at(-1)[1] = next;
+      else result.push([time, next]);
+    });
+    return result;
+  }
+
+  // Línea escalonada: el precio se mantiene hasta que cambia.
+  steps(y) {
+    return this.points
+      .map(([time, cents], i) => (i ? `H${this.x(time)}V${y(cents)}` : `M${this.x(time)} ${y(cents)}`))
+      .join("");
+  }
+
+  update() {
+    const shown = Math.min(Math.max(this.target, this.min), this.max);
+    const y = this.y(shown);
+    this.aim.setAttribute("y1", y);
+    this.aim.setAttribute("y2", y);
+    this.handle.style.top = this.ring.style.top = `${y}px`;
+    this.handle.textContent = this.money.format(this.target / 100);
+    this.ring.style.width = `${this.handle.offsetWidth + 10}px`;
+    this.handle.setAttribute("aria-valuemin", this.min / 100);
+    this.handle.setAttribute("aria-valuemax", this.max / 100);
+    this.handle.setAttribute("aria-valuenow", this.target / 100);
+    this.handle.setAttribute("aria-valuetext", this.money.format(this.target / 100));
+    // Lo que queda entre el objetivo y el precio, cuando el precio está por debajo.
+    const area = this.steps((cents) => Math.max(this.y(cents), y));
+    this.hit.setAttribute("d", `${area}V${y}H${HEIGHT_PAD.left}Z`);
+    this.explain();
+  }
+
+  explain() {
+    const output = this.stage.querySelector(".backtest");
+    const times = backtest(this.points, this.target);
+    const price = this.money.format(this.target / 100);
+    const prices = this.points.map((p) => p[1]).sort((a, b) => a - b);
+    const saving = prices[Math.floor(prices.length / 2)] - this.target;
+    let text;
+    if (!times) {
+      text = `A ${price} no lo habrías conseguido ni una vez en ${this.days} días.`;
+    } else if (this.points.every((p) => p[1] <= this.target)) {
+      text = `A ${price} lo habrías comprado cualquier día. Puedes pedir más.`;
+    } else {
+      text = `A ${price} lo habrías conseguido ${times === 1 ? "una vez" : `${times} veces`} en ${this.days} días`;
+      text += saving > 0 ? `, ahorrando al menos ${this.money.format(saving / 100)}.` : ".";
+    }
+    output.textContent = text;
+  }
+
+  setTarget(cents, save) {
+    this.target = Math.round(Math.min(Math.max(cents, this.min, 1), this.max));
+    this.update();
+    if (!this.form) return;
+    this.form.elements.target.value = (this.target / 100).toFixed(2).replace(".", ",");
+    if (save) this.form.requestSubmit();
+  }
+
+  hover(event) {
+    const x = event.clientX - this.box.getBoundingClientRect().left;
+    if (x > this.right + 12) return this.leave();
+    let point = this.points[0];
+    for (const p of this.points) if (this.x(p[0]) <= x + 2) point = p;
+    this.mark(point);
+    this.cross.setAttribute("visibility", "visible");
+    this.cross.setAttribute("x1", this.x(point[0]));
+    this.cross.setAttribute("x2", this.x(point[0]));
+    const price = document.createElement("b");
+    price.textContent = this.money.format(point[1] / 100);
+    const detail = [this.day.format(point[0] * 1000)];
+    if (point[2]) detail.push(`dicen que antes ${this.money.format(point[2] / 100)}`);
+    this.tip.replaceChildren(price, detail.join(", "));
+    this.tip.hidden = false;
+    const left = this.x(point[0]) + 14;
+    const fits = left + this.tip.offsetWidth < this.right;
+    this.tip.style.left = `${fits ? left : Math.max(0, left - 28 - this.tip.offsetWidth)}px`;
+  }
+
+  leave() {
+    this.tip.hidden = true;
+    this.cross.setAttribute("visibility", "hidden");
+    this.mark(this.points.at(-1));
+  }
+
+  mark(point) {
+    this.dot.setAttribute("cx", this.x(point[0]));
+    this.dot.setAttribute("cy", this.y(point[1]));
+  }
+
+  listen() {
+    const { handle } = this;
+    let grab = null;
+    handle.addEventListener("pointerdown", (event) => {
+      handle.setPointerCapture(event.pointerId);
+      grab = event.clientY - handle.getBoundingClientRect().top - handle.offsetHeight / 2;
+    });
+    handle.addEventListener("pointermove", (event) => {
+      if (grab === null) return;
+      const y = event.clientY - grab - this.box.getBoundingClientRect().top;
+      const ratio = (this.bottom - y) / (this.bottom - HEIGHT_PAD.top);
+      const cents = this.min + ratio * (this.max - this.min);
+      const step = this.max - this.min > 2000 ? 50 : 5;
+      this.setTarget(Math.round(cents / step) * step);
+    });
+    const drop = () => {
+      if (grab === null) return;
+      grab = null;
+      this.setTarget(this.target, true);
+    };
+    handle.addEventListener("pointerup", drop);
+    handle.addEventListener("pointercancel", drop);
+
+    let saving;
+    handle.addEventListener("keydown", (event) => {
+      const small = Math.max(1, Math.round((this.max - this.min) / 100));
+      const move = { ArrowUp: small, ArrowRight: small, ArrowDown: -small, ArrowLeft: -small, PageUp: small * 10, PageDown: -small * 10 }[event.key];
+      if (!move) return;
+      event.preventDefault();
+      this.setTarget(this.target + move);
+      clearTimeout(saving);
+      saving = setTimeout(() => this.setTarget(this.target, true), 700);
+    });
+
+    this.svg.addEventListener("pointermove", (event) => this.hover(event));
+    this.svg.addEventListener("pointerdown", (event) => this.hover(event));
+    this.svg.addEventListener("pointerleave", () => this.leave());
+
+    this.stage.addEventListener("click", ({ target }) => {
+      if (target.dataset.days) {
+        for (const b of this.stage.querySelectorAll("[data-days]")) b.setAttribute("aria-pressed", b === target);
+        this.setRange(Number(target.dataset.days));
+      }
+      if (target.dataset.suggest) this.setTarget(Number(target.dataset.suggest), true);
+    });
+    this.form?.elements.target.addEventListener("change", ({ target }) => {
+      const cents = Math.round(Number(target.value.replace(",", ".")) * 100);
+      if (cents > 0) {
+        this.target = cents;
+        this.update();
+      }
+    });
+    let width = this.box.clientWidth;
+    new ResizeObserver(() => {
+      if (this.box.clientWidth === width) return;
+      width = this.box.clientWidth;
+      this.draw();
+    }).observe(this.box);
+    document.fonts.ready.then(() => this.draw());
+  }
+}
+
+for (const box of document.querySelectorAll(".chart")) {
+  try {
+    const response = await fetch(box.dataset.url);
+    if (!response.ok) throw new Error(`Error ${response.status}`);
+    new PriceChart(box, await response.json());
+  } catch (error) {
+    console.error(error);
+    box.textContent = "No se pudo cargar la gráfica.";
+  }
 }

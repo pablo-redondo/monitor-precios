@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Tus productos · Monitor de precios{% endblock %}
+{% block content %}
+<section class="panel-head">
+  <div>
+    <h1>Tus productos</h1>
+    {% if best and best.insight.advice.kind == "compra" %}
+    <p class="lead">El mejor momento es para <a href="/productos/{{ best.watch.id }}">{{ best.watch.listing.name }}</a>: {{ best.insight.advice.text[0] | lower }}{{ best.insight.advice.text[1:] }}</p>
+    {% elif total %}<p class="lead">Hoy no hay ninguna ganga clara. Te avisamos cuando la haya.</p>{% endif %}
+  </div>
+  <details class="add"{% if error or not total %} open{% endif %}>
+    <summary class="button">Añadir producto</summary>
+    <form action="/productos" method="post" class="add-form">
+      {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+      <label>Dirección del producto
+        <input type="url" name="url" value="{{ url }}" placeholder="https://books.toscrape.com/…" required>
+      </label>
+      <label>Tu precio objetivo <small>Si lo dejas vacío, lo propone la app</small>
+        <input name="target" value="{{ target }}" inputmode="decimal" placeholder="19,99">
+      </label>
+      <button>Vigilar</button>
+      <p class="hint">Funciona con libros de <a href="https://books.toscrape.com" target="_blank" rel="noopener">books.toscrape.com</a> y con la tienda de prueba, que es inventada:</p>
+      <p class="picks">
+        {% for key, product in demo_products.items() if "https://demo.local/" ~ key not in watched_urls %}
+        <button class="small" type="button" data-fill="https://demo.local/{{ key }}">{{ product.name }}</button>
+        {% else %}<span class="hint">Ya los tienes todos.</span>{% endfor %}
+      </p>
+    </form>
+  </details>
+</section>
+{% if total %}
+<form id="search" class="search" action="/panel" hx-get="/panel" hx-target="#shelf" hx-push-url="true"
+  hx-trigger="submit, change, input changed delay:250ms from:find input[type=search]">
+  <label class="sr" for="q">Buscar</label>
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Buscar en el estante">
+  <label class="sr" for="orden">Ordenar por</label>
+  <select id="orden" name="orden">
+    {% for key, item in sorts.items() %}<option value="{{ key }}"{% if key == orden %} selected{% endif %}>{{ item[0] }}</option>{% endfor %}
+  </select>
+  <noscript><button>Aplicar</button></noscript>
+</form>
+{% endif %}
+<div id="shelf">{% include "_shelf.html" %}</div>
+{% endblock %}

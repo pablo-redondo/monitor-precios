@@ -1,0 +1,22 @@
+{% from "_price.html" import price, verdict %}
+{% set w = card.watch %}{% set l = w.listing %}{% set i = card.insight %}
+<article class="tag" id="tag-{{ w.id }}">
+  <h2><a href="/productos/{{ w.id }}">{{ l.name }}</a></h2>
+  <div class="tag-price">
+    {{ price(i.current, l.currency) }}
+    {% if l.list_cents %}<s>{{ l.list_cents | money(l.currency) }}</s>{% endif %}
+  </div>
+  {% if i.sale %}<div class="tag-sticker">{{ verdict(i.sale) }}</div>{% endif %}
+  {{ sparkline(card.spark) }}
+  <p class="tag-advice {{ i.advice.kind }}">{{ i.advice.title }}</p>
+  <p class="tag-target">{% if card.on_target %}En tu objetivo de {{ w.target_cents | money(l.currency) }}{% else %}Faltan {{ (i.current - w.target_cents) | money(l.currency) }} para tu objetivo{% endif %}</p>
+  {% if l.last_error %}<p class="error">{{ l.last_error }}</p>{% endif %}
+  <div class="tag-foot">
+    <div class="code">{{ barcode(l.url) }}<small>{{ ean13(l.url) }}</small></div>
+    <form action="/productos/{{ w.id }}/comprobar" method="post" hx-post="/productos/{{ w.id }}/comprobar"
+      hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="find button">
+      <button class="small" aria-label="Comprobar ahora: {{ l.name }}">Comprobar</button>
+    </form>
+  </div>
+</article>
+{% if oob %}{% include "_badge.html" %}{% endif %}

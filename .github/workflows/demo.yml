@@ -3,7 +3,7 @@ name: Demo
 # Hace de worker de la demo en línea: el plan gratuito del hosting no incluye uno.
 on:
   schedule:
-    - cron: "17 */6 * * *" # comprueba los precios
+    - cron: "17 * * * *" # comprueba los productos a los que les toca
     - cron: "43 3 * * *" # reinicia la cuenta de prueba
   workflow_dispatch: # a mano: hace las dos cosas
 
@@ -33,7 +33,7 @@ jobs:
       - run: pip install .
         if: env.DATABASE_URL != ''
       - name: Reiniciar la cuenta de prueba
-        if: env.DATABASE_URL != '' && github.event.schedule != '17 */6 * * *'
+        if: env.DATABASE_URL != '' && github.event.schedule != '17 * * * *'
         run: python -m app.seed --reset
       - name: Comprobar los precios
         if: env.DATABASE_URL != '' && github.event.schedule != '43 3 * * *'

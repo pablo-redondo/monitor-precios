@@ -1,24 +1,26 @@
 # Monitor de precios
 
-Aplicación web que vigila el precio de productos, guarda su histórico y avisa por correo cuando bajan al precio que tú decides.
+**¿De verdad está rebajado?** Esta aplicación guarda lo que cuesta un producto día a día y te dice si la rebaja es real o si antes subieron el precio.
 
 Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
-**[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Entrar con la cuenta de prueba». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
+**[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Probar sin registro». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
 
-![Lista de productos vigilados con su precio actual y su objetivo](docs/inicio.png)
+![Portada con una gráfica en la que se arrastra una pegatina para elegir el precio objetivo](docs/portada.png)
 
-![Detalle de un producto con la gráfica de su precio](docs/detalle.png)
+![Panel con los productos como etiquetas de un estante de supermercado](docs/panel.png)
+
+![Detalle de un producto cuya rebaja es falsa](docs/detalle.png)
 
 ## Qué hace
 
-- Registro e inicio de sesión; cada persona ve solo sus productos.
-- Alta de un producto a partir de su URL, con un precio objetivo.
-- Comprobación periódica en un proceso aparte, con reintentos si la tienda falla.
-- Un único aviso por bajada: si el precio sube y vuelve a bajar, avisa otra vez.
-- Gráfica interactiva del histórico, también disponible como tabla y como API JSON.
+- **Detecta rebajas falsas.** Compara el precio con el más bajo de los 30 días anteriores a la rebaja, la referencia de la [Directiva Ómnibus](https://eur-lex.europa.eu/eli/dir/2019/2161/oj) europea, y la clasifica como real, exagerada o falsa.
+- **Aconseja si comprar o esperar** según el histórico, la tendencia y, si el producto se rebaja con regularidad, la fecha probable de la próxima bajada.
+- **Objetivo arrastrable.** Al mover la pegatina sobre la gráfica se ve cuántas veces habrías conseguido ese precio. También funciona con el teclado.
+- **Cuatro reglas de aviso** por producto (objetivo, mínimo histórico, caída fuerte y rebaja real), con envío por la web, correo y Discord.
+- **API REST** con tokens personales y documentación en `/docs`; exportación a CSV.
 
-Tiendas compatibles: [books.toscrape.com](https://books.toscrape.com), una web pensada para practicar scraping, y `demo.local`, una tienda inventada cuyos precios cambian en cada consulta para poder ver las alertas en acción. Las capturas usan datos simulados.
+Tiendas compatibles: [books.toscrape.com](https://books.toscrape.com), una web pensada para practicar scraping, y `demo.local`, una tienda inventada para ver todos los casos en acción. Las capturas usan esos datos simulados.
 
 ## Ponerlo en marcha
 
@@ -58,39 +60,63 @@ python -m app.worker
 
 La configuración se hace con variables de entorno; están todas en [`.env.example`](.env.example). Sin servidor SMTP, los correos se escriben en el log.
 
+### Usar la API
+
+Crea un token en Ajustes y úsalo así:
+
+```bash
+curl -H "Authorization: Bearer mp_..." http://localhost:8000/api/v1/products
+```
+
 ## Despliegue
 
-La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que comprueba los precios cada 6 horas y reinicia la cuenta de prueba cada día. Render despliega desde `main`.
+La demo usa solo planes gratuitos: la web en Render ([`render.yaml`](render.yaml)), PostgreSQL en Neon y, como worker, una tarea programada de GitHub Actions ([`demo.yml`](.github/workflows/demo.yml)) que cada hora comprueba los productos a los que les toca y reinicia la cuenta de prueba cada día. Render despliega desde `main`.
 
 ## Cómo está organizado
 
 ```mermaid
 flowchart LR
-    N[Navegador] -->|HTML y JSON| W[Web: FastAPI]
+    N[Navegador] --> W[Web y API: FastAPI]
     W --> S[services.py]
-    K[Worker periódico] --> S
+    K[Uno o varios workers] --> S
     S --> T[stores.py: tiendas]
-    S --> M[mailer.py: correo]
+    S --> A[analytics.py y rules.py]
     S --> D[(PostgreSQL)]
+    K --> C[channels.py: correo y Discord]
+```
+
+```mermaid
+erDiagram
+    User ||--o{ Watch : vigila
+    User ||--o{ ApiToken : tiene
+    Listing ||--o{ Watch : "es vigilado"
+    Listing ||--o{ PricePoint : histórico
+    Watch ||--o{ AlertRule : reglas
+    Watch ||--o{ Alert : avisos
+    Alert ||--o{ Delivery : envíos
 ```
 
 | Archivo | Responsabilidad |
 |---|---|
-| `app/routers/` | Rutas HTTP: autenticación, productos y API |
-| `app/services.py` | Reglas del negocio, sin nada de HTTP |
+| `app/analytics.py` | Veredicto de la rebaja, tendencia y consejo. Funciones puras |
+| `app/rules.py` | Registro de reglas de aviso |
+| `app/services.py` | Casos de uso: comprobar, avisar y enviar. Sin nada de HTTP |
 | `app/stores.py` | Obtiene nombre y precio de cada tienda |
-| `app/worker.py` | Comprueba los precios cada cierto tiempo |
-| `app/models.py` | Tablas de la base de datos |
-| `alembic/` | Migraciones |
+| `app/channels.py` | Correo y Discord |
+| `app/routers/` | Páginas, ajustes, autenticación y API |
+| `app/worker.py` | Ejecuta las comprobaciones y los envíos pendientes |
+| `app/static/chart.js` | Gráfica en SVG, sin librerías |
 
 ## Decisiones técnicas
 
-- **Worker propio en vez de Celery.** Solo hay una tarea periódica, así que un bucle sencillo evita mantener Redis. Con miles de productos, el siguiente paso sería una cola.
-- **HTML del servidor con HTMX en vez de una SPA.** La interfaz es sencilla y así no hay que duplicar lógica ni compilar el frontend. Los formularios funcionan también sin JavaScript.
+- **Un producto se consulta una vez aunque lo vigilen muchas personas.** `Listing` guarda la URL y su histórico; `Watch`, lo que cada persona quiere de él.
+- **PostgreSQL como cola, en vez de Celery y Redis.** Los workers reservan productos con `FOR UPDATE SKIP LOCKED`, así que se pueden lanzar varios sin que repitan trabajo. La reserva caduca por si uno muere a medias.
+- **Frecuencia adaptable.** Cada producto se mira cada 2, 6 o 12 horas según lo que varíe. Si la tienda falla, la espera se duplica hasta un máximo de dos días.
+- **Los envíos se guardan en la misma transacción que el aviso** (patrón *outbox*) y se reintentan hasta cinco veces. No se pierde ninguno por una caída; a cambio, en un caso raro podría llegar repetido.
+- **Las reglas se arman y desarman.** Avisan al empezar a cumplirse y no repiten hasta que dejan de cumplirse. Varias a la vez forman un solo aviso.
+- **HTML del servidor con HTMX en vez de una SPA.** No se duplica lógica ni hay que compilar el frontend. Los formularios funcionan también sin JavaScript.
 - **Precios en céntimos enteros**, para no arrastrar errores de coma flotante.
-- **Lista cerrada de tiendas.** Impide que alguien use el servidor para visitar direcciones internas (SSRF). Por el mismo motivo no se siguen redirecciones.
-- **La alerta se marca como enviada después de enviar el correo.** Si el envío falla, se reintenta; a cambio, en un caso muy raro podría llegar repetida.
-- **Contraseñas con Argon2** y sesión en una cookie firmada, `HttpOnly` y `SameSite=Lax`.
+- **Seguridad.** Lista cerrada de tiendas y sin redirecciones, contra SSRF; contraseñas con Argon2; de los tokens solo se guarda el hash; CSP sin scripts en línea; cookie `HttpOnly` y `SameSite=Lax`.
 
 ## Tests y calidad
 
@@ -106,7 +132,6 @@ Los tests no usan la red. En cada push, GitHub Actions ejecuta los tests, el lin
 
 - Límite de intentos en el inicio de sesión.
 - Recuperación de contraseña y verificación del correo.
-- Editar el precio objetivo sin borrar el producto.
 
 ## Licencia
 
