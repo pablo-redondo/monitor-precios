@@ -170,19 +170,31 @@ async function write(request, env) {
   return forward(request, env);
 }
 
+// Cloudflare añade a las páginas un script suyo que nuestra CSP bloquea; con esto no lo pone.
+function untouched(response) {
+  if (!response.headers.get("Content-Type")?.startsWith("text/html")) return response;
+  const page = new Response(response.body, response);
+  page.headers.append("Cache-Control", "no-transform");
+  return page;
+}
+
+async function answer(request, env, ctx) {
+  const url = new URL(request.url);
+  if (url.pathname === `${COPY}/despierta`) {
+    const headers = { "Cache-Control": "no-store" };
+    return Response.json({ awake: await isAwake(env, 5000) }, { headers });
+  }
+  if (url.pathname.startsWith(`${COPY}/static/`)) {
+    url.pathname = url.pathname.slice(COPY.length);
+    return (await readCopy(url.pathname, env)) ?? forward(new Request(url, request), env);
+  }
+  const reading = request.method === "GET" || request.method === "HEAD";
+  return reading ? read(request, env, ctx) : write(request, env);
+}
+
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (url.pathname === `${COPY}/despierta`) {
-      const headers = { "Cache-Control": "no-store" };
-      return Response.json({ awake: await isAwake(env, 5000) }, { headers });
-    }
-    if (url.pathname.startsWith(`${COPY}/static/`)) {
-      url.pathname = url.pathname.slice(COPY.length);
-      return (await readCopy(url.pathname, env)) ?? forward(new Request(url, request), env);
-    }
-    const reading = request.method === "GET" || request.method === "HEAD";
-    return reading ? read(request, env, ctx) : write(request, env);
+    return untouched(await answer(request, env, ctx));
   },
 
   // Dos veces al día, para que la copia no envejezca si no entra nadie.

@@ -102,6 +102,7 @@ test("con la aplicación despierta la respuesta es la suya", async () => {
   const response = await visit("/registro?url=https://tienda.es/a%20b");
   assert.equal(response.headers.get("X-Copia"), null);
   assert.equal(await response.text(), "página /registro");
+  assert.equal(response.headers.get("Cache-Control"), "no-transform");
   assert.ok(received.includes("GET /registro?url=https://tienda.es/a%20b"));
 });
 
