@@ -154,6 +154,13 @@ def test_discord_webhook_must_be_from_discord(client, db):
     assert (user.discord_webhook, user.email_alerts) == (good, False)
 
 
+def test_static_files_are_revalidated(client):
+    first = client.get("/static/style.css")
+    assert first.headers["cache-control"] == "no-cache"
+    again = client.get("/static/style.css", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
+
+
 def test_every_linked_icon_exists(client):
     paths = re.findall(r'href="(/static/[^"]+)"', client.get("/").text)
     manifest = client.get("/static/site.webmanifest").json()

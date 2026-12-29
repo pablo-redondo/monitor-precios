@@ -96,16 +96,17 @@ input::placeholder { color: #6f6db0; opacity: 1; }
   .top .button:hover { background: #fff; }
 }
 
-.foot { padding: clamp(2.5rem, 5vw, 4.5rem) var(--gutter) 2rem; overflow: clip; background: var(--ink); color: #fff; }
-.foot p { max-width: 38ch; }
-.foot-title { margin-bottom: .6rem; font: 850 2.2rem/1 Anybody, Impact, sans-serif; font-stretch: 60%; }
-.landing .foot-title { display: none; }
-.landing .foot-title + p { max-width: 24ch; font-size: clamp(1.25rem, 1.8vw, 1.6rem); font-weight: 700; line-height: 1.25; }
-.foot ul { list-style: none; }
-.foot li a { display: inline-block; padding: .35rem 0; font-weight: 600; }
-.foot li:first-child a { padding-top: 0; }
+/* El pie, compacto, con el mismo borde de ondas que el toldo. */
+.foot { position: relative; margin-top: 14px; padding: 1.5rem var(--gutter) 1.7rem; background: var(--ink); color: #fff; font-size: 1rem; }
+.foot::before { content: ""; position: absolute; inset: -14px 0 auto; height: 14px; background: radial-gradient(14px 14px at 50% 100%, var(--ink) 97%, #0000) 0 0 / 28px 14px repeat-x; }
+.landing .foot { margin-top: 0; }
+.foot .thirds { row-gap: .6rem; align-items: center; }
+.foot-brand { display: flex; align-items: center; gap: .9rem; line-height: 1.3; }
+.foot-brand img { flex: none; border-radius: 22%; }
+.foot-brand b { display: block; font: 850 1.5rem/1.1 Anybody, Impact, sans-serif; font-stretch: 60%; }
+.foot ul { display: flex; flex-wrap: wrap; gap: 0 1.6rem; list-style: none; }
+.foot li a { display: inline-block; padding: .5rem 0; font-weight: 600; }
 .foot :focus-visible { outline-color: #fff; }
-.foot .sign { max-width: none; margin: clamp(2rem, 5vw, 4.5rem) 0 -.6rem -.03em; background: linear-gradient(90deg, var(--fresh), var(--faded) 75%); background-clip: text; -webkit-background-clip: text; color: transparent; font: 850 min(16.3vw, 27rem)/1.1 Anybody, Impact, sans-serif; font-stretch: 50%; white-space: nowrap; }
 .badge { min-width: 1.5rem; padding: .05rem .4rem; border-radius: 99px; background: var(--mine); font-size: 1rem; font-weight: 700; line-height: 1.4; text-align: center; }
 
 /* Precio */

@@ -41,18 +41,17 @@
   <main id="main">{% block content %}{% endblock %}</main>
   <footer class="foot">
     <div class="thirds">
-      <div>
-        <p class="foot-title">Monitor de precios</p>
-        <p>Te dice si una rebaja es real o si ya costaba eso.</p>
+      <div class="foot-brand">
+        <img src="/static/icon.svg" alt="" width="44" height="44">
+        <p><b>Monitor de precios</b>¿Rebaja real o ya costaba eso?</p>
       </div>
       <ul>
-        <li><a href="https://github.com/pablo-redondo/monitor-precios">Código en GitHub</a></li>
-        <li><a href="/docs">Documentación de la API</a></li>
-        <li><a href="https://pablo-redondo.dev">Portfolio de Pablo Redondo</a></li>
+        <li><a href="https://github.com/pablo-redondo/monitor-precios">Código</a></li>
+        <li><a href="/docs">API</a></li>
+        <li><a href="https://pablo-redondo.dev">Portfolio</a></li>
       </ul>
       <p>Proyecto personal de Pablo Redondo, sin relación con las tiendas. Los nombres y las fotos son de sus dueños.</p>
     </div>
-    {% block sign %}{% endblock %}
   </footer>
   <div id="toast" role="status" aria-live="polite"></div>
   <dialog id="confirm" aria-labelledby="confirm-title" closedby="any">

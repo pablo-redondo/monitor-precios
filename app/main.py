@@ -50,6 +50,9 @@ async def security_headers(
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "same-origin"
+    if request.url.path.startswith("/static/"):
+        # El navegador guarda el archivo, pero pregunta antes de usarlo si ha cambiado.
+        response.headers["Cache-Control"] = "no-cache"
     if request.url.path != "/docs":  # Swagger UI se carga desde un CDN
         response.headers["Content-Security-Policy"] = CSP
     return response
