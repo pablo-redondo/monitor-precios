@@ -6,7 +6,7 @@ Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
 **[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Probar sin registro». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
 
-![Portada con productos reales de IKEA, Steam y Pompeii: se levanta la pegatina para saber cuánto llevan rebajados](docs/portada.png)
+![Portada con productos reales de IKEA y Steam: se levanta la pegatina para saber cuánto llevan rebajados](docs/portada.png)
 
 ![Panel con productos reales como etiquetas de un estante de supermercado](docs/panel.png)
 

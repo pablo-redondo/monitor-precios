@@ -14,7 +14,9 @@ def add(client, url=URL, target="40"):
 
 
 def test_landing_without_demo_account(client):
-    assert "¿De verdad está rebajado?" in client.get("/").text
+    page = client.get("/").text
+    assert "¿De verdad está rebajado?" in page
+    assert 'property="og:image"' in page and client.get("/static/portada.png").status_code == 200
     assert client.get("/portada/1.json").status_code == 404
 
 

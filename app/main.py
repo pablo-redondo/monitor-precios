@@ -18,7 +18,7 @@ from app.web import BASE_DIR, templates
 app = FastAPI(
     title="Monitor de precios",
     description="API para gestionar tus productos. Crea un token en Ajustes y envíalo como Bearer.",
-    version="1.0",
+    version="1.0.0",
     redoc_url=None,
 )
 
