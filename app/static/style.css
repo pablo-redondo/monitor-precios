@@ -73,7 +73,7 @@ input::placeholder { color: #6f6db0; opacity: 1; }
 
 /* Cabecera y pie */
 .top, .foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 2rem; padding: .9rem var(--gutter); }
-.logo { font: 850 1.75rem/1 Anybody, Impact, sans-serif; font-stretch: 60%; text-decoration: none; }
+.logo { display: inline-flex; align-items: center; gap: .6rem; font: 850 1.75rem/1 Anybody, Impact, sans-serif; font-stretch: 60%; text-decoration: none; }
 .top nav { display: flex; align-items: center; gap: clamp(1rem, 2.4vw, 2.2rem); font-weight: 600; }
 .top nav .link { font: inherit; }
 .top nav a, .top nav .link { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; text-decoration: none; }

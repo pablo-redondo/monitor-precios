@@ -7,7 +7,10 @@
   <meta name="description" content="Guarda lo que cuesta un producto cada día y te dice si la rebaja es real o si antes subieron el precio.">
   <meta name="theme-color" content="#dfe8f8">
   <meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'>
+  <link rel="icon" href="/static/favicon.ico" sizes="32x32">
   <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <link rel="manifest" href="/static/site.webmanifest">
   <link rel="preload" href="/static/anybody.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/static/familjen.woff2" as="font" type="font/woff2" crossorigin>
   {# Aquí y no en style.css: el navegador lo mira antes de que llegue la hoja de estilos. #}
@@ -20,7 +23,7 @@
 <body class="{% block page %}{% endblock %}">
   <a class="skip" href="#main">Saltar al contenido</a>
   <header class="top">
-    <a class="logo" href="{{ '/panel' if user else '/' }}">Monitor de precios</a>
+    <a class="logo" href="{{ '/panel' if user else '/' }}"><img src="/static/icon.svg" alt="" width="36" height="36">Monitor de precios</a>
     <nav aria-label="Principal">
       {% if user %}
       <a href="/panel">Productos</a>

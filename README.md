@@ -1,3 +1,5 @@
+<img src="docs/icono/icono-redondo.svg" alt="" width="88">
+
 # Monitor de precios
 
 **¿De verdad está rebajado?** Esta aplicación guarda lo que cuesta un producto día a día y te dice si la rebaja es real o si antes subieron el precio.

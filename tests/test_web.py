@@ -138,6 +138,14 @@ def test_discord_webhook_must_be_from_discord(client, db):
     assert (user.discord_webhook, user.email_alerts) == (good, False)
 
 
+def test_every_linked_icon_exists(client):
+    paths = re.findall(r'href="(/static/[^"]+)"', client.get("/").text)
+    manifest = client.get("/static/site.webmanifest").json()
+    paths += [f"/static/{icon['src']}" for icon in manifest["icons"]]
+    assert "/static/apple-touch-icon.png" in paths
+    assert all(client.get(path).status_code == 200 for path in paths)
+
+
 def test_security_headers(client):
     assert "default-src 'self'" in client.get("/").headers["content-security-policy"]
     assert client.get("/docs").status_code == 200
