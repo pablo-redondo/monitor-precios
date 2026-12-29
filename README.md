@@ -151,6 +151,14 @@ mypy
 
 Los tests no usan la red. En cada push, GitHub Actions ejecuta los tests, el linter y el tipado, aplica las migraciones en PostgreSQL y levanta el entorno completo con Docker Compose.
 
+## Cómo lo hice
+
+Dirigiendo a una IA, Claude, que por eso figura como coautor en los commits.
+
+- **Lo que decidí yo.** Que la aplicación respondiera a una pregunta concreta, si una rebaja es real, y que lo hiciera con productos de tiendas de verdad.
+- **Lo que hizo la IA.** Proponer soluciones y escribir la mayor parte del código.
+- **Cómo lo comprobé.** Con los [tests](#tests-y-calidad), que corren en cada push junto con el linter, el tipado, las migraciones en PostgreSQL y el arranque completo con Docker Compose.
+
 ## Mejoras pendientes
 
 - Límite de intentos en el inicio de sesión.
