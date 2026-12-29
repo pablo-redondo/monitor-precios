@@ -1,0 +1,47 @@
+[project]
+name = "monitor-precios"
+version = "0.1.0"
+description = "Monitor de precios con histórico y alertas"
+requires-python = ">=3.12"
+dependencies = [
+    "alembic>=1.13",
+    "beautifulsoup4>=4.12",
+    "email-validator>=2.1",
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "itsdangerous>=2.2",
+    "jinja2>=3.1",
+    "psycopg[binary]>=3.2",
+    "pwdlib[argon2]>=0.2",
+    "pydantic-settings>=2.4",
+    "python-multipart>=0.0.18",
+    "sqlalchemy>=2.0",
+    "uvicorn[standard]>=0.30",
+]
+
+[project.optional-dependencies]
+dev = ["mypy>=1.11", "pytest>=8", "ruff>=0.6", "types-beautifulsoup4"]
+
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["app", "app.routers"]
+
+[tool.setuptools.package-data]
+app = ["templates/*", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+packages = ["app"]
+strict = true
