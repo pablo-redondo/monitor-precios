@@ -4,6 +4,14 @@
 {% block content %}
 <section class="panel narrow">
   <h1>{{ "Crear cuenta" if registering else "Entrar" }}</h1>
+  {% if settings.demo_mode %}
+  <form action="/entrar" method="post" class="stack demo">
+    <input type="hidden" name="email" value="demo@example.com">
+    <input type="hidden" name="password" value="demo1234">
+    <button>Entrar con la cuenta de prueba</button>
+    <p class="muted">Sin registro. Sus datos son simulados y se reinician cada día. Esta demo no envía correos.</p>
+  </form>
+  {% endif %}
   <form method="post" class="stack">
     {% if error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
     <label>Correo

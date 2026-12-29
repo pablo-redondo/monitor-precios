@@ -39,6 +39,7 @@ jobs:
           alembic upgrade head
           alembic check
           python -m app.seed
+          python -m app.seed --reset
           python -m app.worker --once
 
   docker:

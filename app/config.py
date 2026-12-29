@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     secret_key: str = DEV_SECRET
     check_interval_minutes: int = 60
     max_products_per_user: int = 50
+    demo_mode: bool = False  # muestra el acceso con un clic a la cuenta de prueba
 
     smtp_host: str = ""
     smtp_port: int = 587
