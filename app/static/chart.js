@@ -1,6 +1,6 @@
-// Gráfica de precios en SVG, sin librerías. El objetivo se elige arrastrando una pegatina,
+// Gráfica de precios en SVG, sin librerías. El objetivo se elige arrastrando una etiqueta,
 // y al moverla se ve qué días lo habrías conseguido.
-const HEIGHT_PAD = { top: 26, bottom: 30, left: 58 };
+const HEIGHT_PAD = { top: 26, bottom: 34, left: 68 };
 const DAY = 86400;
 
 function svg(tag, attributes = {}, text = "") {
@@ -46,11 +46,11 @@ class PriceChart {
     this.day = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short" });
     this.svg = svg("svg", { role: "img" });
     this.handle = document.createElement("div");
-    this.handle.className = "handle sticker";
+    this.handle.className = "handle";
     Object.assign(this.handle, { tabIndex: 0, role: "slider" });
     this.handle.setAttribute("aria-label", "Precio objetivo");
     this.handle.setAttribute("aria-orientation", "vertical");
-    this.ring = document.createElement("div"); // la máscara de la pegatina recorta el foco
+    this.ring = document.createElement("div"); // la forma de la etiqueta recorta el foco
     this.ring.className = "handle-ring";
     this.tip = document.createElement("div");
     this.tip.className = "tip";
@@ -84,7 +84,7 @@ class PriceChart {
     if (!width) return;
     this.height = height;
     this.bottom = height - HEIGHT_PAD.bottom;
-    // Deja sitio a la pegatina para que no tape el precio de hoy.
+    // Deja sitio a la etiqueta para que no tape el precio de hoy.
     this.handle.textContent = this.money.format(this.max / 100);
     this.right = width - this.handle.offsetWidth - 8;
     this.svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
@@ -98,11 +98,6 @@ class PriceChart {
       this.bottom - ((cents - this.min) / (this.max - this.min)) * (this.bottom - HEIGHT_PAD.top);
 
     const nodes = [];
-    const sales = this.sales();
-    this.stage.querySelector(".legend").hidden = !sales.length;
-    for (const [from, to] of sales) {
-      nodes.push(svg("rect", { class: "sale", x: this.x(from), width: Math.max(this.x(to) - this.x(from), 4), y: HEIGHT_PAD.top, height: this.bottom - HEIGHT_PAD.top }));
-    }
     for (const tick of this.ticks) {
       nodes.push(svg("line", { class: "grid", x1: HEIGHT_PAD.left, x2: this.right, y1: this.y(tick), y2: this.y(tick) }));
       const label = (this.ticks[1] - this.ticks[0]) % 100 ? this.money : this.round;
@@ -110,6 +105,11 @@ class PriceChart {
     }
     if (!this.fresh) nodes.push(svg("text", { x: HEIGHT_PAD.left, y: height - 6 }, this.day.format(start * 1000)));
     nodes.push(svg("text", { x: this.right, y: height - 6, "text-anchor": "end" }, "Hoy"));
+    // Cada pegatina tapa el hueco entre el precio de antes y el de verdad: eso es el descuento.
+    for (const [i, [from, to, cents, list]] of this.sales().entries()) {
+      nodes.push(this.paint(`sale-${i}`, (to - from) / DAY));
+      nodes.push(svg("rect", { fill: `url(#sale-${i})`, x: this.x(from), width: Math.max(this.x(to) - this.x(from), 6), y: this.y(list), height: this.y(cents) - this.y(list) }));
+    }
     // El precio "antes" que anuncia la tienda, tramo a tramo.
     this.points.forEach(([time, , list], i) => {
       const next = this.points[i + 1]?.[0] ?? time;
@@ -117,8 +117,8 @@ class PriceChart {
     });
     const listed = this.points.findLast((p) => p[2]);
     if (listed) {
-      const text = `Precio tachado: ${this.money.format(listed[2] / 100)}`;
-      nodes.push(svg("text", { x: this.x(listed[0]) - 4, y: this.y(listed[2]) - 8, "text-anchor": "end" }, text));
+      const text = `Antes: ${this.money.format(listed[2] / 100)}`;
+      nodes.push(svg("text", { x: this.right, y: this.y(listed[2]) - 9, "text-anchor": "end" }, text));
     }
     this.hit = svg("path", { class: "hit" });
     this.aim = svg("line", { class: "aim", x1: HEIGHT_PAD.left, x2: width - 20 });
@@ -130,14 +130,26 @@ class PriceChart {
     this.update();
   }
 
-  // Tramos en los que la tienda anunciaba un precio "antes".
+  // La pegatina empieza roja y se decolora con los días, igual que en la lista (tape.py).
+  paint(id, days) {
+    const gradient = svg("linearGradient", { id });
+    for (let i = 0; i <= 6; i++) {
+      const faded = 100 * (1 - Math.exp((-days * i) / 6 / 40));
+      const stop = svg("stop", { offset: i / 6 });
+      stop.style.stopColor = `color-mix(in oklab, var(--fresh), var(--faded) ${faded.toFixed()}%)`;
+      gradient.append(stop);
+    }
+    return gradient;
+  }
+
+  // Tramos en los que la tienda anunciaba un precio "antes". Otro precio es otra pegatina.
   sales() {
     const result = [];
-    this.points.forEach(([time, , list], i) => {
+    this.points.forEach(([time, cents, list], i) => {
       if (!list) return;
       const next = this.points[i + 1]?.[0] ?? time;
-      if (i && this.points[i - 1][2]) result.at(-1)[1] = next;
-      else result.push([time, next]);
+      if (i && this.points[i - 1][2] && this.points[i - 1][1] === this.points[i][1]) result.at(-1)[1] = next;
+      else result.push([time, next, cents, list]);
     });
     return result;
   }

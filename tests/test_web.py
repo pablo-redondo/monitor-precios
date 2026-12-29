@@ -1,9 +1,6 @@
 import re
 
-import pytest
-
 from app.models import Alert, ApiToken, Listing, User, Watch, now
-from app.web import ean13
 from tests.conftest import OTHER_URL, URL, register
 
 HTMX = {"HX-Request": "true"}
@@ -149,13 +146,6 @@ def test_security_headers(client):
 def test_not_found_page(client):
     assert "Aquí no hay nada" in client.get("/no-existe").text
     assert client.get("/api/v1/no-existe").json() == {"detail": "Not Found"}
-
-
-@pytest.mark.parametrize("text", ["a", "teclado", "https://tienda.example/raton"])
-def test_ean13_check_digit(text):
-    code = ean13(text)
-    assert len(code) == 13 and code[0] == "2"
-    assert sum(int(d) * (3 if i % 2 else 1) for i, d in enumerate(code)) % 10 == 0
 
 
 def test_health(client):

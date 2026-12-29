@@ -13,14 +13,15 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session, selectinload
 
 from app import services
-from app.analytics import Insight, analyze, daily_prices, discount
+from app.analytics import Insight, analyze, discount
 from app.catalog import CATALOG
 from app.config import DEMO_EMAIL
 from app.fetch import StoreError
-from app.models import Alert, User, Watch, now
+from app.models import Alert, PricePoint, User, Watch, now
 from app.money import to_cents
 from app.security import DB, CurrentUser, is_logged_in
 from app.stores import KNOWN_STORES, store_name
+from app.tape import Tape, make_tape
 from app.web import templates, toast
 
 router = APIRouter()
@@ -32,7 +33,8 @@ class Card:
 
     watch: Watch
     insight: Insight
-    spark: list[int]
+    tape: Tape
+    moves: int  # precios distintos que ha tenido
 
     @property
     def on_target(self) -> bool:
@@ -50,8 +52,14 @@ def make_cards(db: Session, watches: list[Watch]) -> list[Card]:
     for watch in watches:
         points = history[watch.listing_id]
         insight = analyze(points, today) if points else services.get_insight(db, watch.listing)
-        spark = daily_prices(points, today)[-90:] or [insight.current]
-        cards.append(Card(watch, insight, spark))
+        listing = watch.listing
+        latest = PricePoint(
+            cents=listing.current_cents,
+            list_cents=listing.list_cents,
+            checked_at=listing.last_checked_at,
+        )
+        tape = make_tape(points or [latest], now())
+        cards.append(Card(watch, insight, tape, len({p.cents for p in points})))
     return cards
 
 
@@ -111,8 +119,9 @@ def landing(request: Request, db: DB) -> HTMLResponse | RedirectResponse:
     cards = make_cards(db, list(db.scalars(query)))
     context = {
         "examples": pick_examples(cards),
+        "wall": pick_wall(cards),
         # En la gráfica grande, el producto cuyo precio más se ha movido.
-        "featured": max(cards, key=lambda c: (len(set(c.spark)), c.insight.days), default=None),
+        "featured": max(cards, key=lambda c: (c.moves, c.insight.days), default=None),
         "stores": KNOWN_STORES.values(),
     }
     return templates.TemplateResponse(request, "landing.html", context)
@@ -133,6 +142,12 @@ def pick_examples(cards: list[Card], total: int = 3) -> list[Card]:
             if len(chosen) < total and new and card not in chosen.values():
                 chosen[card.store, "", card.watch.id] = card
     return list(chosen.values())
+
+
+def pick_wall(cards: list[Card], total: int = 7) -> list[Card]:
+    """Rebajas para la línea de tiempo de la portada, de la más antigua a la más reciente."""
+    on_sale = [(c.insight.sale.days, c) for c in cards if c.insight.sale]
+    return [card for _, card in sorted(on_sale, key=lambda item: -item[0])[:total]]
 
 
 @router.get("/portada/{watch_id}.json")

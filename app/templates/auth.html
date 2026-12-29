@@ -1,8 +1,11 @@
 {% extends "base.html" %}
 {% set registering = mode == "registro" %}
 {% block title %}{{ "Crear cuenta" if registering else "Entrar" }}{% endblock %}
+{% block page %}tinted{% endblock %}
 {% block content %}
-<section class="tag big narrow">
+<section class="gate">
+  <p class="disc still" aria-hidden="true"><span>%</span></p>
+  <div class="gate-form">
   <h1>{{ "Crear cuenta" if registering else "Entrar" }}</h1>
   {% if settings.demo_mode %}
   <form action="/entrar" method="post" class="demo">
@@ -27,5 +30,6 @@
     {% if registering %}¿Ya tienes cuenta? <a href="/entrar">Entra</a>
     {% else %}¿No tienes cuenta? <a href="/registro">Créala</a>{% endif %}
   </p>
+  </div>
 </section>
 {% endblock %}

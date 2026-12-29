@@ -69,14 +69,15 @@ def test_demo_login_and_restrictions(client, db, store, monkeypatch):
 
 @pytest.mark.parametrize(
     ("list_cents", "days", "text"),
-    [(6000, 100, "lleva 100 días con ese precio"), (6000, None, "Todavía no lo sabemos")],
+    [(6000, 100, "anunciando como rebaja"), (6000, None, "Aún no se sabe")],
 )
 def test_landing_shows_real_sales(client, db, store, list_cents, days, text):
     store.list_cents = list_cents
     store.since = now().date() - timedelta(days=days) if days else None
     seed.seed(db)
     page = client.get("/").text
-    assert text in page and page.count("guess-tag") >= 1
+    assert text in page and page.count('class="case"') == len(demo_user(db).watches[:3])
+    assert "Las rebajas también se decoloran" in page
     watch = demo_user(db).watches[0]
     assert client.get(f"/portada/{watch.id}.json").json()["points"]
 

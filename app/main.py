@@ -71,7 +71,7 @@ async def error_page(request: Request, error: StarletteHTTPException) -> Respons
         return await http_exception_handler(request, error)
     title = "Aquí no hay nada" if error.status_code == 404 else "No se puede"
     detail = "Esa página no existe o ya no está." if error.status_code == 404 else error.detail
-    context = {"title": title, "detail": detail}
+    context = {"title": title, "detail": detail, "status": error.status_code}
     return templates.TemplateResponse(request, "error.html", context, status_code=error.status_code)
 
 

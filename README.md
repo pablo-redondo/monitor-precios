@@ -6,18 +6,24 @@ Hecha con **Python 3.13, FastAPI, SQLAlchemy, PostgreSQL, HTMX y Docker**.
 
 **[Ver la demo en línea](https://precios.pablo-redondo.dev)**: pulsa «Probar sin registro». La primera visita puede tardar alrededor de un minuto, porque el hosting gratuito se apaga cuando no se usa.
 
-![Portada con productos reales de IKEA y Steam: se levanta la pegatina para saber cuánto llevan rebajados](docs/portada.png)
+![Portada: una pegatina roja de −10 % a medio despegar junto a una cama de IKEA de 184 €; debajo está la respuesta](docs/portada.png)
 
-![Panel con productos reales como etiquetas de un estante de supermercado](docs/panel.png)
+![Panel: cada producto tiene una tira de tiempo con sus rebajas, rojas si son recientes y azules si llevan meses](docs/panel.png)
 
-![Ficha de una cama de IKEA que lleva más de medio año al mismo precio rebajado](docs/detalle.png)
+![Ficha de una cama de IKEA que lleva más de medio año al mismo precio rebajado, con su pegatina descolorida](docs/detalle.png)
+
+## El diseño
+
+Las pegatinas de oferta que se quedan meses en un escaparate se decoloran con el sol. Aquí el color cuenta lo mismo: una rebaja recién puesta es roja y, cuantos más días lleva, más azul se pinta. En la portada la pegatina se despega de verdad, arrastrándola o con Intro, y debajo está la respuesta.
+
+Está hecho con CSS y JavaScript sin librerías. Las transiciones entre páginas y los desplegables propios son mejoras: donde el navegador no los admite, todo funciona igual.
 
 ## Qué hace
 
 - **Vigila productos reales** a partir de su enlace: precio, precio tachado, foto, existencias y código de barras.
 - **Juzga cada rebaja.** La compara con el precio más bajo de los 30 días anteriores, la referencia de la [Directiva Ómnibus](https://eur-lex.europa.eu/eli/dir/2019/2161/oj) europea, y avisa si un descuento lleva tanto tiempo puesto que ya es el precio normal.
 - **Aconseja si comprar o esperar** según el histórico, la tendencia y, si el producto se rebaja con regularidad, la fecha probable de la próxima bajada.
-- **Objetivo arrastrable.** Al mover la pegatina sobre la gráfica se ve cuántas veces habrías conseguido ese precio. También funciona con el teclado.
+- **Objetivo arrastrable.** Al mover la etiqueta amarilla sobre la gráfica se ve cuántas veces habrías conseguido ese precio. También funciona con el teclado.
 - **Cuatro reglas de aviso** por producto, con envío por la web, correo y Discord.
 - **API REST** con tokens personales y documentación en `/docs`; exportación a CSV.
 
@@ -108,6 +114,7 @@ erDiagram
 | Archivo | Responsabilidad |
 |---|---|
 | `app/analytics.py` | Veredicto de la rebaja, tendencia y consejo. Funciones puras |
+| `app/tape.py` | Tira de tiempo de cada producto y color de sus rebajas |
 | `app/rules.py` | Registro de reglas de aviso |
 | `app/services.py` | Casos de uso: comprobar, avisar y enviar. Sin nada de HTTP |
 | `app/stores.py` | Lector de schema.org y casos especiales de Steam y Shopify |
@@ -117,6 +124,7 @@ erDiagram
 | `app/routers/` | Páginas, ajustes, autenticación y API |
 | `app/worker.py` | Ejecuta las comprobaciones y los envíos pendientes |
 | `app/static/chart.js` | Gráfica en SVG, sin librerías |
+| `app/static/peel.js` | La pegatina que se despega |
 
 ## Decisiones técnicas
 

@@ -1,24 +1,21 @@
-{% from "_price.html" import price, verdict, codebar, photo %}
+{% from "_price.html" import price, photo, strip with context %}
 {% set w = card.watch %}{% set l = w.listing %}{% set i = card.insight %}
-<article class="tag" id="tag-{{ w.id }}">
-  {{ photo(l) }}
-  <p class="store">{{ card.store }}{% if not l.available %}, <b>agotado</b>{% endif %}</p>
-  <h2><a href="/productos/{{ w.id }}">{{ l.name }}</a></h2>
-  <div class="tag-price">
+<article class="row{% if card.on_target %} hit{% endif %}" id="fila-{{ w.id }}" style="view-transition-name:fila-{{ w.id }}">
+  <div class="thumb">{{ photo(l, name="foto-%s" % w.id) }}</div>
+  <div class="who">
+    <h2><a href="/productos/{{ w.id }}">{{ l.name }}</a></h2>
+    <p>{{ card.store }}{% if not l.available %}, <b class="error">agotado</b>{% endif %}</p>
+  </div>
+  {{ strip(card.tape, i, l.currency) }}
+  <div class="cost">
     {{ price(i.current, l.currency) }}
     {% if l.list_cents %}<s>{{ l.list_cents | money(l.currency) }}</s>{% endif %}
   </div>
-  {% if i.sale %}<div class="tag-sticker">{{ verdict(i.sale) }}</div>{% endif %}
-  {{ sparkline(card.spark) }}
-  <p class="tag-advice {{ i.advice.kind }}">{{ i.advice.title }}</p>
-  <p class="tag-target">{% if card.on_target %}En tu objetivo de {{ w.target_cents | money(l.currency) }}{% else %}Faltan {{ (i.current - w.target_cents) | money(l.currency) }} para tu objetivo{% endif %}</p>
-  {% if l.last_error %}<p class="error">{{ l.last_error }}</p>{% endif %}
-  <div class="tag-foot">
-    {{ codebar(l) }}
-    <form action="/productos/{{ w.id }}/comprobar" method="post" hx-post="/productos/{{ w.id }}/comprobar"
-      hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="find button">
-      <button class="small" data-wait="Consultando…" aria-label="Comprobar ahora: {{ l.name }}">Comprobar</button>
-    </form>
-  </div>
+  <p class="say"><b>{{ i.advice.title }}.</b> {% if card.on_target %}<mark>Ya está en tu precio, {{ w.target_cents | money(l.currency) }}</mark>{% else %}Faltan {{ (i.current - w.target_cents) | money(l.currency) }} para tu precio{% endif %}
+    {% if l.last_error %}<span class="error">{{ l.last_error }}</span>{% endif %}</p>
+  <form action="/productos/{{ w.id }}/comprobar" method="post" hx-post="/productos/{{ w.id }}/comprobar"
+    hx-target="closest article" hx-swap="outerHTML" hx-disabled-elt="find button">
+    <button class="link" data-wait="Consultando…" aria-label="Comprobar ahora: {{ l.name }}">Comprobar</button>
+  </form>
 </article>
 {% if oob %}{% include "_badge.html" %}{% endif %}

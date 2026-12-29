@@ -29,10 +29,10 @@
   </details>
 </section>
 {% if total %}
-<form id="search" class="search" action="/panel" hx-get="/panel" hx-target="#shelf" hx-push-url="true"
+<form id="search" class="search" action="/panel" hx-get="/panel" hx-target="#shelf" hx-swap="innerHTML transition:true" hx-push-url="true"
   hx-trigger="submit, change, input changed delay:250ms from:find input[type=search]">
   <label class="sr" for="q">Buscar</label>
-  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Buscar en el estante">
+  <input id="q" type="search" name="q" value="{{ q }}" placeholder="Buscar por nombre o tienda">
   <label class="sr" for="orden">Ordenar por</label>
   <select id="orden" name="orden">
     {% for key, item in sorts.items() %}<option value="{{ key }}"{% if key == orden %} selected{% endif %}>{{ item[0] }}</option>{% endfor %}

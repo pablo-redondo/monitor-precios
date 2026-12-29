@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_price.html" import price, verdict, photo %}
+{% from "_price.html" import price, photo, strip, ruler with context %}
 {% block head %}
   <meta property="og:type" content="website">
   <meta property="og:locale" content="es_ES">
@@ -12,41 +12,60 @@
   <meta property="og:image:alt" content="¿De verdad está rebajado? Monitor de precios">
   <meta name="twitter:card" content="summary_large_image">
   <script type="module" src="/static/chart.js"></script>
+  <script type="module" src="/static/peel.js"></script>
+  <noscript><style>.peel .disc, .next { display: none }</style></noscript>
 {% endblock %}
+{% block page %}landing{% endblock %}
 {% block content %}
 <section class="hero">
   <h1>¿De verdad está rebajado?</h1>
-  <div class="hero-side">
-    <p class="lead">Pega el enlace de un producto. Esta app apunta su precio cada día y te dice si la rebaja es real o si ya costaba eso.</p>
+  {% for e in examples %}{% set i = e.insight %}{% set l = e.watch.listing %}{% set sale = i.sale %}
+  <article class="case"{% if not loop.first %} hidden{% endif %}>
+    <div class="case-photo">{{ photo(l, "high" if loop.first else "low") }}</div>
+    <div class="case-price">
+      <p class="case-name">{{ l.name }}<span>{{ e.store }}</span></p>
+      {{ price(i.current, l.currency) }}
+      <p class="case-before">Antes <s>{{ l.list_cents | money(l.currency) }}</s></p>
+    </div>
+    <div class="peel" style="--age:{{ fade(sale.days) }}%">
+      <div class="under" tabindex="-1">
+        {% if sale.kind == "permanente" %}<b>{{ sale.days }}<small>días</small></b><p>lleva ya a este precio. {{ e.store }} lo sigue anunciando como rebaja.</p>
+        {% elif sale.kind == "real" %}<b>Sí</b><p>En el mes anterior no bajó de {{ sale.reference_cents | money(l.currency) }}. El descuento es de verdad.</p>
+        {% elif sale.kind == "inflada" %}<b>No</b><p>En el mes anterior ya lo vimos a {{ sale.reference_cents | money(l.currency) }}.</p>
+        {% elif sale.kind == "exagerada" %}<b>−{{ sale.real | percent }}</b><p>es lo que baja en realidad: en el mes anterior costó {{ sale.reference_cents | money(l.currency) }}.</p>
+        {% else %}<b>¿?</b><p>Aún no se sabe. Cuando empezamos a vigilarlo ya estaba rebajado.</p>{% endif %}
+      </div>
+      <button type="button" class="disc front" aria-label="Despegar la pegatina de −{{ sale.claimed | percent }}"><span>−{{ sale.claimed | percent }}</span></button>
+      <div class="flap" aria-hidden="true"><div class="disc back"></div></div>
+    </div>
+  </article>
+  {% endfor %}
+  <div class="hero-foot">
+    <p class="lead">Pega el enlace de un producto. Esta web apunta su precio cada día y te dice si la rebaja es real o si ya costaba eso.</p>
     <div class="cta">
       {% if settings.demo_mode %}
       <form action="/entrar" method="post"><input type="hidden" name="email" value="demo@example.com"><input type="hidden" name="password" value="demo1234"><button>Probar sin registro</button></form>
       {% endif %}
       <a class="button quiet" href="/registro">Crear cuenta</a>
     </div>
+    {% if examples | length > 1 %}<button type="button" class="link next">Probar con otro producto</button>{% endif %}
   </div>
 </section>
 
-{% if examples %}
-<section class="guess" aria-labelledby="guess">
-  <h2 id="guess">¿Cuánto llevan rebajados?</h2>
-  <p class="lead">Productos y precios reales de hoy. Levanta la pegatina.</p>
-  <div class="shelf three">
-    {% for e in examples %}{% set i = e.insight %}{% set l = e.watch.listing %}
-    <article class="tag guess-tag">
-      {{ photo(l) }}
-      <p class="store">{{ e.store }}</p>
-      <h3>{{ l.name }}</h3>
-      <div class="tag-price">{{ price(i.current, l.currency) }}<s>{{ l.list_cents | money(l.currency) }}</s></div>
-      <button type="button" class="sticker peel" aria-expanded="false" aria-controls="answer-{{ e.watch.id }}">−{{ i.sale.claimed | percent }}</button>
-      <div class="answer" id="answer-{{ e.watch.id }}">
-        {{ verdict(i.sale) }}
-        <p>{% if i.sale.kind == "permanente" %}{{ e.store }} lo anuncia rebajado, pero lleva {{ i.sale.days }} días con ese precio.
-        {% elif i.sale.kind == "real" %}En el mes anterior no bajó de {{ i.sale.reference_cents | money(l.currency) }}. El descuento es de verdad.
-        {% elif i.sale.kind == "inflada" %}En el mes anterior ya lo vimos a {{ i.sale.reference_cents | money(l.currency) }}.
-        {% elif i.sale.kind == "exagerada" %}En el mes anterior costó {{ i.sale.reference_cents | money(l.currency) }}. Baja, pero un {{ i.sale.real | percent }}.
-        {% else %}Todavía no lo sabemos: cuando empezamos a vigilarlo ya estaba rebajado.{% endif %}</p>
-      </div>
+{% if wall %}
+<section class="window" aria-labelledby="fade">
+  <div class="window-head">
+    <h2 id="fade">Las rebajas también se decoloran</h2>
+    <p class="lead">Una pegatina que lleva meses en el escaparate pierde el rojo con el sol. Aquí también: cuanto más tiempo lleva una rebaja, más azul la verás.</p>
+  </div>
+  <div class="wall">
+    {{ ruler() }}
+    {% for card in wall %}{% set l = card.watch.listing %}
+    <article class="row">
+      <div class="thumb">{{ photo(l) }}</div>
+      <div class="who"><h3>{{ l.name }}</h3><p>{{ card.store }}</p></div>
+      {{ strip(card.tape, card.insight, l.currency) }}
+      <div class="cost">{{ price(card.insight.current, l.currency) }}<s>{{ l.list_cents | money(l.currency) }}</s></div>
     </article>
     {% endfor %}
   </div>
@@ -54,28 +73,27 @@
 {% endif %}
 
 {% if featured %}
-<section class="stage loud" aria-labelledby="try">
-  <div class="stage-head"><h2 id="try">¿A cuánto lo comprarías?</h2><p>{{ featured.watch.listing.name }}, de {{ featured.store }}. Arrastra la pegatina.</p></div>
+<section class="stage" aria-labelledby="try">
+  <div class="stage-head"><h2 id="try">¿A cuánto lo comprarías?</h2><p class="lead">Arrastra la etiqueta amarilla y mira si habrías conseguido ese precio.</p></div>
+  <p class="stage-name">{{ featured.watch.listing.name }}, en {{ featured.store }}</p>
   <div class="chart" data-url="/portada/{{ featured.watch.id }}.json" data-target="{{ featured.watch.target_cents }}"></div>
-  <p class="legend">Días en que la tienda lo anunciaba rebajado</p>
   <p class="backtest" aria-live="polite"></p>
 </section>
 {% endif %}
 
 <section class="inside">
   <div>
-    <h2>Lo que pasa en la trastienda</h2>
+    <h2>Lo que hay detrás del escaparate</h2>
     <p class="lead">Python, FastAPI y PostgreSQL. Funciona con {{ stores | join(", ") }} y con muchas tiendas más.</p>
     <a class="button" href="https://github.com/pablo-redondo/monitor-precios">Ver el código</a>
   </div>
-  <dl class="receipt long">
-    <div><dt>Un lector para casi todas<small>Lee los datos que las tiendas publican para Google</small></dt><dd>1 ×</dd></div>
-    <div><dt>Días para juzgar una rebaja<small>La referencia de la Directiva Ómnibus europea</small></dt><dd>30</dd></div>
-    <div><dt>Ritmo según lo que se mueva<small>Lo inestable se mira más a menudo</small></dt><dd>2–12 h</dd></div>
-    <div><dt>Workers en paralelo<small>Se reparten el trabajo con SKIP LOCKED</small></dt><dd>N ×</dd></div>
-    <div><dt>Envíos con reintentos<small>El aviso se guarda junto con el precio y no se pierde</small></dt><dd>5 ×</dd></div>
-    <div><dt>Bloqueos esquivados<small>Si una tienda no quiere robots, se respeta</small></dt><dd>0</dd></div>
-    <div class="total"><dt>API con tokens</dt><dd><a href="/docs">/docs</a></dd></div>
+  <dl class="facts">
+    <div><dt>Un solo lector para casi todas las tiendas</dt><dd>Lee los datos que ya publican para Google, en vez de un programa distinto para cada una.</dd></div>
+    <div><dt>30 días para juzgar una rebaja</dt><dd>Es la referencia de la Directiva Ómnibus europea.</dd></div>
+    <div><dt>Entre 2 y 12 horas entre consultas</dt><dd>Lo que cambia mucho se mira más a menudo.</dd></div>
+    <div><dt>Varios workers sin repetirse</dt><dd>Se reparten los productos con SKIP LOCKED, sin Redis ni Celery.</dd></div>
+    <div><dt>Ningún aviso perdido</dt><dd>Se guarda junto con el precio y se reintenta hasta cinco veces.</dd></div>
+    <div><dt>Ningún bloqueo esquivado</dt><dd>Si una tienda no quiere robots, se respeta.</dd></div>
   </dl>
 </section>
 <p class="fine disclaimer">Proyecto personal sin relación con las tiendas. Los nombres y las fotos son de sus dueños.</p>

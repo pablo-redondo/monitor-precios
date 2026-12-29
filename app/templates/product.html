@@ -1,47 +1,38 @@
 {% extends "base.html" %}
-{% from "_price.html" import price, verdict, codebar %}
+{% from "_price.html" import price, verdict, photo %}
 {% block title %}{{ listing.name }} · Monitor de precios{% endblock %}
 {% block head %}<script type="module" src="/static/chart.js"></script>{% endblock %}
 {% block content %}
-<p class="back"><a href="/panel">← Tus productos</a></p>
-<section class="product-head">
-  <div class="tag big{% if listing.image_url %} with-photo{% endif %}">
-    {% if listing.image_url %}<img class="big-photo" src="{{ listing.image_url }}" alt="" referrerpolicy="no-referrer">{% endif %}
-    <p class="store">{{ store_name(listing.url) }}{% if not listing.available %}, <b>agotado</b>{% endif %}</p>
-    <h1>{{ listing.name }}</h1>
-    <div class="tag-price">{{ price(insight.current, listing.currency) }}{% if listing.list_cents %}<s>{{ listing.list_cents | money(listing.currency) }}</s>{% endif %}</div>
-    {% if insight.sale %}<div class="tag-sticker">{{ verdict(insight.sale) }}</div>{% endif %}
-    <div class="tag-foot">
-      {{ codebar(listing) }}
-      <a href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">Ver en {{ store_name(listing.url) }}</a>
-    </div>
+<p class="back"><a href="/panel">Volver a tus productos</a></p>
+<section class="product">
+  <div class="product-photo">
+    {{ photo(listing, "high", "foto-%s" % watch.id) }}
+    {% if insight.sale %}<p class="disc still" style="--age:{{ fade(insight.sale.days) }}%"><span>−{{ insight.sale.claimed | percent }}</span><small>{{ verdict(insight.sale) }}</small></p>{% endif %}
   </div>
-  <div class="advice {{ insight.advice.kind }}">
-    <h2>{{ insight.advice.title }}</h2>
-    <p>{{ insight.advice.text }}</p>
-    {% if insight.sale and insight.sale.kind in ("real", "exagerada", "inflada") %}
-    <dl class="versus">
-      <div><dt>Dicen</dt><dd>−{{ insight.sale.claimed | percent }}</dd></div>
-      <div><dt>Es</dt><dd>{% if insight.sale.real >= 0.5 %}−{{ insight.sale.real | percent }}{% elif insight.sale.real <= -0.5 %}+{{ (-insight.sale.real) | percent }}{% else %}0 %{% endif %}</dd></div>
-    </dl>
-    <p class="fine">Comparado con {{ insight.sale.reference_cents | money(listing.currency) }}, lo más barato de los 30 días anteriores a la rebaja.</p>
-    {% endif %}
-    {% if insight.sale and insight.sale.kind == "sin_datos" %}<p class="fine">Cuando empezamos a vigilarlo ya anunciaba un {{ insight.sale.claimed | percent }} de descuento, así que no podemos comprobarlo. La próxima rebaja sí.</p>{% endif %}
-    {% if declared %}<p class="fine">{{ store_name(listing.url) }} indica que tiene este precio desde el {{ declared.checked_at.strftime("%d/%m/%Y") }}. Lo demás lo hemos consultado nosotros.</p>{% endif %}
-    {% if insight.next_drop %}<p class="fine">Suele rebajarse con regularidad. La próxima bajada podría llegar hacia el {{ insight.next_drop.strftime("%d/%m") }}.</p>{% endif %}
+  <div class="product-text">
+    <h1>{{ listing.name }}</h1>
+    <p class="store"><a href="{{ listing.url }}" target="_blank" rel="noopener noreferrer">Ver en {{ store_name(listing.url) }}</a>{% if not listing.available %}, <b class="error">agotado</b>{% endif %}</p>
+    <div class="cost">{{ price(insight.current, listing.currency) }}{% if listing.list_cents %}<s>{{ listing.list_cents | money(listing.currency) }}</s>{% endif %}</div>
+    <div class="advice">
+      <h2>{{ insight.advice.title }}</h2>
+      <p>{{ insight.advice.text }}</p>
+      {% if insight.sale and insight.sale.kind in ("real", "exagerada", "inflada") %}<p class="fine">Comparado con {{ insight.sale.reference_cents | money(listing.currency) }}, lo más barato de los 30 días anteriores a la rebaja, la diferencia real es del {{ insight.sale.real | percent }}.</p>{% endif %}
+      {% if insight.sale and insight.sale.kind == "sin_datos" %}<p class="fine">Cuando empezamos a vigilarlo ya anunciaba un {{ insight.sale.claimed | percent }} de descuento, así que no podemos comprobarlo. La próxima rebaja sí.</p>{% endif %}
+      {% if declared %}<p class="fine">{{ store_name(listing.url) }} indica que tiene este precio desde el {{ declared.checked_at.strftime("%d/%m/%Y") }}. Lo demás lo hemos consultado nosotros.</p>{% endif %}
+      {% if insight.next_drop %}<p class="fine">Suele rebajarse con regularidad. La próxima bajada podría llegar hacia el {{ insight.next_drop.strftime("%d/%m") }}.</p>{% endif %}
+    </div>
   </div>
 </section>
 {% if listing.last_error %}<p class="error">{{ listing.last_error }}. Volveremos a intentarlo.</p>{% endif %}
 
 <section class="stage" aria-labelledby="chart-title">
   <div class="stage-head">
-    <h2 id="chart-title">Arrastra la pegatina a tu precio</h2>
+    <h2 id="chart-title">Arrastra la etiqueta a tu precio</h2>
     <div class="ranges" role="group" aria-label="Periodo">
       <button type="button" data-days="30">30 días</button><button type="button" data-days="90" aria-pressed="true">90 días</button><button type="button" data-days="365">Todo</button>
     </div>
   </div>
   <div class="chart" data-url="/productos/{{ watch.id }}/historico.json" data-target="{{ watch.target_cents }}"></div>
-  <p class="legend">Días en que la tienda lo anunciaba rebajado</p>
   <p class="backtest" aria-live="polite"></p>
   <form class="target-form" action="/productos/{{ watch.id }}/objetivo" method="post" hx-post="/productos/{{ watch.id }}/objetivo" hx-swap="none">
     <label>Precio objetivo <input name="target" value="{{ '%.2f' | format(watch.target_cents / 100) | replace('.', ',') }}" inputmode="decimal" required></label>
@@ -66,15 +57,16 @@
   </div>
   <div>
     <h2>En números</h2>
-    <dl class="receipt">
+    <dl class="numbers">
       <div><dt>Precio habitual</dt><dd>{{ insight.typical | money(listing.currency) }}</dd></div>
       <div><dt>Lo más barato</dt><dd>{{ insight.low | money(listing.currency) }}</dd></div>
       <div><dt>Lo más caro</dt><dd>{{ insight.high | money(listing.currency) }}</dd></div>
       <div><dt>Días más caro que hoy</dt><dd>{% if insight.low == insight.high %}No ha cambiado{% else %}{{ insight.score | percent }}{% endif %}</dd></div>
       <div><dt>Tendencia semanal</dt><dd>{{ "+" if insight.trend > 0.05 }}{{ (insight.trend | percent(1)) | replace("-", "−") }}</dd></div>
       <div><dt>Variabilidad</dt><dd>{{ insight.volatility | percent(1) }}</dd></div>
+      {% if listing.gtin %}<div><dt>Código de barras</dt><dd>{{ listing.gtin }}</dd></div>{% endif %}
       <div><dt>Días de historia</dt><dd>{{ insight.days }}</dd></div>
-      <div class="total"><dt>Próxima consulta</dt><dd>{{ listing.next_check_at.strftime("%d/%m %H:%M") }} UTC</dd></div>
+      <div><dt>Próxima consulta</dt><dd>{{ listing.next_check_at.strftime("%d/%m %H:%M") }} UTC</dd></div>
     </dl>
   </div>
 </section>
@@ -88,8 +80,8 @@
 </details>
 <div class="actions">
   <a class="button quiet" href="/productos/{{ watch.id }}/historico.csv">Descargar CSV</a>
-  <form action="/productos/{{ watch.id }}/eliminar" method="post" data-confirm="¿Dejar de vigilar este producto? Se borrarán sus avisos.">
-    <button class="quiet danger">Dejar de vigilar</button>
+  <form action="/productos/{{ watch.id }}/eliminar" method="post" data-confirm="¿Dejar de vigilar este producto?" data-detail="Se borrarán sus avisos.">
+    <button class="danger">Dejar de vigilar</button>
   </form>
 </div>
 {% endblock %}

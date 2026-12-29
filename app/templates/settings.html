@@ -26,8 +26,8 @@
   </div>
 </fieldset>
 {% if not is_demo %}
-<form class="actions" action="/ajustes/cuenta/eliminar" method="post" data-confirm="¿Eliminar tu cuenta y todos tus productos? No se puede deshacer.">
-  <button class="quiet danger">Eliminar mi cuenta</button>
+<form class="actions" action="/ajustes/cuenta/eliminar" method="post" data-confirm="¿Eliminar tu cuenta?" data-detail="Se borrarán también tus productos y avisos. No se puede deshacer.">
+  <button class="danger">Eliminar mi cuenta</button>
 </form>
 {% endif %}
 {% endblock %}
