@@ -85,8 +85,8 @@ input::placeholder { color: #6f6db0; opacity: 1; }
   .landing .top { animation: sun linear both; animation-timeline: scroll(root); }
   @keyframes sun { to { --awning: #b5cdec; } }
 }
-.logo { display: inline-flex; align-items: center; gap: .75rem; font: 850 1.75rem/1 Anybody, Impact, sans-serif; font-stretch: 60%; text-decoration: none; }
-.logo img { border-radius: 50%; box-shadow: 0 0 0 3px #fff; }
+.logo { display: inline-flex; align-items: center; gap: .6rem; font: 850 1.75rem/1 Anybody, Impact, sans-serif; font-stretch: 60%; text-decoration: none; }
+.logo img { width: 2.6rem; height: 2.6rem; border-radius: 22%; }
 .top nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 clamp(1rem, 2.2vw, 2rem); font-weight: 700; }
 .top nav .link { font: inherit; }
 .top nav a:not(.button), .top nav .link { display: inline-flex; align-items: center; gap: .4rem; min-height: 2.75rem; text-decoration: none; }

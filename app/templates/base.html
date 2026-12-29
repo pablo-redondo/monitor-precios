@@ -24,7 +24,7 @@
   <a class="skip" href="#main">Saltar al contenido</a>
   {% set path = request.url.path %}
   <header class="top">
-    <a class="logo" href="{{ '/panel' if user else '/' }}"><img src="/static/icon.svg" alt="" width="36" height="36"><span>Monitor de precios</span></a>
+    <a class="logo" href="{{ '/panel' if user else '/' }}"><img src="/static/icon.svg" alt="" width="42" height="42"><span>Monitor de precios</span></a>
     <nav aria-label="Principal">
       {% if user %}
       <a href="/panel"{% if path.startswith("/p") %} aria-current="page"{% endif %}>Productos</a>

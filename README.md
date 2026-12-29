@@ -1,4 +1,4 @@
-<img src="docs/icono/icono-redondo.svg" alt="" width="88">
+<img src="docs/icono/icono.svg" alt="" width="88">
 
 # Monitor de precios
 
